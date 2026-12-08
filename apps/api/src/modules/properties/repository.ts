@@ -1,8 +1,9 @@
 import { notifyPropertyReview } from './notifications.js';
 import { createPropertyEditDrafts } from './edit-drafts.js';
 import { Types, type ClientSession, type Connection } from 'mongoose';
-import type { PropertyAdminListQuery, PropertyContactStep, PropertyCoordinates, PropertyCoreStep, PropertyDetailsStep, PropertyDuplicateData, PropertyFeaturesServicesStep, PropertyListQuery, PropertyLocationStep, PropertyPricingStep, PropertySource } from '@sadat-real-estate/contracts';
+import { propertyStatusSchema, type PropertyAdminListData, type PropertyAdminListQuery, type PropertyContactStep, type PropertyCoordinates, type PropertyCoreStep, type PropertyDetailsStep, type PropertyDuplicateData, type PropertyFeaturesServicesStep, type PropertyListQuery, type PropertyLocationStep, type PropertyPricingStep, type PropertySource } from '@sadat-real-estate/contracts';
 import type { AuditWriter } from '../audit/writer.js';
+import { publishedPropertyFilter } from '../settings/property-policy.js';
 import type { PropertyModels, PropertyRecord } from './models.js';
 
 function propertySearch(search: string): Record<string, unknown>[] {
@@ -80,7 +81,7 @@ export interface PropertyRepository {
   findOwned(providerId: string, id: string): Promise<StoredProperty | null>;
   findByIdAny(id: string): Promise<StoredProperty | null>;
   listOwned(providerId: string, query: PropertyListQuery): Promise<{ items: StoredProperty[]; total: number }>;
-  listAdmin(query: PropertyAdminListQuery): Promise<{ items: StoredProperty[]; total: number }>;
+  listAdmin(query: PropertyAdminListQuery): Promise<{ items: StoredProperty[]; total: number; summary: NonNullable<PropertyAdminListData['summary']> }>;
   findPotentialDuplicates(propertyId: string, limit: number): Promise<PropertyDuplicateData | null>;
   create(input: { property: Omit<StoredProperty, 'id' | 'version' | 'createdAt' | 'updatedAt'>; metadata: PropertyMutationMetadata }): Promise<PropertyWriteResult>;
   updateCore(input: { providerId: string; id: string; expectedVersion: number; changes: PropertyCoreStep; before: StoredProperty; metadata: PropertyMutationMetadata }): Promise<PropertyWriteResult>;
@@ -273,6 +274,7 @@ export function createMongoosePropertyRepository(connection: Connection, models:
     },
     async listAdmin(query) {
       const filter: Record<string, unknown> = {};
+      const publishedFilter = publishedPropertyFilter();
       if (query.deactivationStatus) {
         filter['deactivationRequest.status'] = query.deactivationStatus;
         filter.status = 'published';
@@ -284,13 +286,31 @@ export function createMongoosePropertyRepository(connection: Connection, models:
       if (query.projectId) filter.projectId = new Types.ObjectId(query.projectId);
       if (query.active !== undefined) filter.active = query.active;
       if (query.search?.trim()) filter.$or = propertySearch(query.search);
+      if (query.publicOnly) filter.$and = [publishedFilter];
       const direction: 1 | -1 = query.direction === 'asc' ? 1 : -1;
       const sort: Record<string, 1 | -1> = query.sort === 'name' ? { 'name.en': direction, slug: 1 } : { [query.sort]: direction, slug: 1 };
-      const [rows, total] = await Promise.all([
+      const [rows, [counts]] = await Promise.all([
         models.Property.find(filter).sort(sort).skip((query.page - 1) * query.limit).limit(query.limit).lean(),
-        models.Property.countDocuments(filter)
+        models.Property.aggregate<{ byStatus: { _id: unknown; count: number }[]; publishedVisible: { count: number }[] }>([
+          { $match: filter },
+          { $facet: {
+            byStatus: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
+            publishedVisible: [{ $match: publishedFilter }, { $count: 'count' }]
+          } }
+        ]).exec()
       ]);
-      return { items: rows.map(row => stored(row as PropertyRecord & { _id: Types.ObjectId })), total };
+      const byStatus: NonNullable<PropertyAdminListData['summary']>['byStatus'] = {};
+      let total = 0;
+      for (const row of counts?.byStatus ?? []) {
+        total += row.count;
+        const status = propertyStatusSchema.safeParse(row._id);
+        if (status.success) byStatus[status.data] = row.count;
+      }
+      return {
+        items: rows.map(row => stored(row as PropertyRecord & { _id: Types.ObjectId })),
+        total,
+        summary: { byStatus, publishedVisible: counts?.publishedVisible[0]?.count ?? 0 }
+      };
     },
     async findPotentialDuplicates(propertyId, limit) {
       const target = await models.Property.findById(propertyId).lean();

@@ -3,7 +3,7 @@ import { attachIndividualPublicIdentities, visiblePublicOrganizations } from '..
 import { attachPublicPropertyCovers } from '../media/public-cover.js';
 import { Types, type Connection } from 'mongoose';
 import { publicHomepageCategorySchema, publicPropertyAmenitySchema, publicPropertyListItemSchema, publicPropertyListDataSchema, publicPropertyLocationSchema, publicPropertySearchQuerySchema, type PublicPropertyAmenity, type PublicHomepageCategory, type PublicPropertyListData, type PublicPropertyLocation, type PublicPropertySearchQuery } from '@sadat-real-estate/contracts';
-import { unexpiredPropertyFilter } from '../settings/property-policy.js';
+import { publishedPropertyFilter } from '../settings/property-policy.js';
 
 export interface PublicPropertySearchSource {
   id: string;
@@ -132,7 +132,8 @@ function source(row: MongoPropertyRow, locations = new Map<string, unknown>(), o
 export function createMongoosePublicPropertySearchRepository(connection: Connection): PublicPropertySearchRepository {
   return {
     async list(query) {
-      const filter: Record<string, unknown> = { status: 'published', active: true, ...unexpiredPropertyFilter() };
+      const publishedFilter = publishedPropertyFilter();
+      const filter: Record<string, unknown> = { ...publishedFilter };
       if (query.kind) filter.kind = query.kind;
       if (query.installmentAvailable !== undefined) filter['paymentPlans.0'] = { $exists: query.installmentAvailable };
       if (query.transactionType) filter.transactionType = query.transactionType;
@@ -165,7 +166,7 @@ export function createMongoosePublicPropertySearchRepository(connection: Connect
       const uncountedIds = rows.filter(row => typeof row.viewCount !== 'number').flatMap(row => { const value = id(row._id); return value ? [new Types.ObjectId(value)] : []; });
       const [organizationRows, categoryCounts, featuredRows, retainedViewCounts] = await Promise.all([
         organizationIds.length ? connection.collection('organizations').find({ _id: { $in: organizationIds.map((value) => new Types.ObjectId(value)) }, status: 'approved' }, { projection: { _id: 1, providerId: 1, name: 1, logoUrl: 1, kind: 1, status: 1 } }).toArray() as Promise<NamedMongoRow[]> : [],
-        taxonomyIds.length ? collection.aggregate<{ _id: unknown; count: number }>([{ $match: { status: 'published', active: true, ...unexpiredPropertyFilter(now), propertyTypeId: { $in: taxonomyIds.map((value) => new Types.ObjectId(value)) } } }, { $group: { _id: '$propertyTypeId', count: { $sum: 1 } } }]).toArray() : [],
+        taxonomyIds.length ? collection.aggregate<{ _id: unknown; count: number }>([{ $match: { ...publishedFilter, propertyTypeId: { $in: taxonomyIds.map((value) => new Types.ObjectId(value)) } } }, { $group: { _id: '$propertyTypeId', count: { $sum: 1 } } }]).toArray() : [],
         rows.length ? connection.collection('ad_banners').find({ status: 'active', startAt: { $lte: now }, endAt: { $gt: now }, $or: rows.map((row) => ({ targetUrl: { $regex: `/properties/${row.slug}$` } })) }, { projection: { targetUrl: 1 } }).limit(100).toArray() as Promise<Array<{ targetUrl?: string }>> : [],
         uncountedIds.length ? connection.collection('property_view_events').aggregate<{ _id: Types.ObjectId; count: number }>([
           { $match: { propertyId: { $in: uncountedIds } } }, { $group: { _id: '$propertyId', count: { $sum: 1 } } }

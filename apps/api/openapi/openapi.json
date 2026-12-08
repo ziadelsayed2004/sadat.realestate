@@ -5289,6 +5289,12 @@
             }
           },
           {
+            "name": "publicOnly",
+            "in": "query",
+            "description": "Limit to published, active properties whose listing has not expired.",
+            "schema": { "type": "boolean", "enum": [true] }
+          },
+          {
             "name": "status",
             "in": "query",
             "schema": {
@@ -5391,7 +5397,7 @@
                       "type": "object",
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/PropertyListData"
+                          "$ref": "#/components/schemas/PropertyAdminListData"
                         }
                       }
                     }
@@ -23317,10 +23323,42 @@
           }
         }
       },
+      "PropertyAdminListData": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "summary"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PropertyData" }
+          },
+          "summary": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["byStatus", "publishedVisible"],
+            "properties": {
+              "byStatus": {
+                "type": "object",
+                "description": "Counts by workflow status across all rows matching the filters, before pagination.",
+                "additionalProperties": { "type": "integer", "minimum": 0 }
+              },
+              "publishedVisible": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Published, active and unexpired properties matching the filters, before pagination."
+              }
+            }
+          }
+        }
+      },
       "PropertyAdminListQuery": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "publicOnly": {
+            "type": "boolean",
+            "enum": [true]
+          },
           "status": {
             "$ref": "#/components/schemas/PropertyStatus"
           },

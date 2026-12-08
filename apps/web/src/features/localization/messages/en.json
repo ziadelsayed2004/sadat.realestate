@@ -93,7 +93,7 @@
       "refreshedLabel": "Last refreshed",
       "platformTitle": "Platform",
       "operationsTitle": "Operations and review",
-      "publishedTotalNote": "Published properties shows the current active total across all publication dates.",
+      "publishedTotalNote": "Counts published, active properties whose listings have not expired.",
       "queueTitle": "Requests needing review",
       "queueBody": "Open the relevant queue to review requests and take action.",
       "activityTitle": "Administration shortcuts",

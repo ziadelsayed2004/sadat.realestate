@@ -66,6 +66,7 @@ export const propertyListQuerySchema = z.object({
 }).strict();
 export const propertyAdminListQuerySchema = z.object({
   deactivationStatus: z.literal('pending').optional(),
+  publicOnly: z.preprocess(value => value === 'true' ? true : value, z.literal(true)).optional(),
   status: propertyStatusSchema.optional(),
   providerId: propertyObjectIdSchema.optional(),
   locationId: propertyObjectIdSchema.optional(),
@@ -322,6 +323,12 @@ export const propertyDataSchema = z.object({
   availableActions: z.array(propertyAvailableActionSchema).max(13)
 }).strict();
 export const propertyListDataSchema = z.object({ items: z.array(propertyDataSchema) }).strict();
+export const propertyAdminListDataSchema = propertyListDataSchema.extend({
+  summary: z.object({
+    byStatus: z.partialRecord(propertyStatusSchema, z.number().int().nonnegative()),
+    publishedVisible: z.number().int().nonnegative()
+  }).strict().optional()
+});
 
 export const propertySourceIdentitySchema = sourceIdentitySchema;
 export const propertyLocaleSchema = supportedLocaleSchema;
@@ -361,6 +368,7 @@ export type PropertyVisibility = z.infer<typeof propertyVisibilitySchema>;
 export type PropertyAvailableAction = z.infer<typeof propertyAvailableActionSchema>;
 export type PropertyListQuery = z.infer<typeof propertyListQuerySchema>;
 export type PropertyListData = z.infer<typeof propertyListDataSchema>;
+export type PropertyAdminListData = z.infer<typeof propertyAdminListDataSchema>;
 export type PropertyAdminListQuery = z.infer<typeof propertyAdminListQuerySchema>;
 export type PropertyDuplicateQuery = z.infer<typeof propertyDuplicateQuerySchema>;
 export type PropertyDuplicateCandidate = z.infer<typeof propertyDuplicateCandidateSchema>;

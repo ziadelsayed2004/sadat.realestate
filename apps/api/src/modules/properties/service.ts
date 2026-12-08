@@ -26,6 +26,7 @@ import {
   type PropertyDuplicateData,
   type PropertyAdminListQuery,
   type PropertyListData,
+  type PropertyAdminListData,
   type PropertyListQuery,
   propertyValidationDataSchema,
   type PropertyCoreStep,
@@ -64,7 +65,7 @@ export interface PropertyService {
   requestDeactivation(claims: AccessTokenClaims, id: string, input: unknown, context: PropertyMutationContext): Promise<PropertyData>;
   adminEdit(adminId: string, id: string, input: unknown, context: PropertyMutationContext): Promise<PropertyData>;
   list(claims: AccessTokenClaims, query: unknown): Promise<{ data: PropertyListData; page: number; limit: number; total: number }>;
-  adminList(adminId: string, query: unknown): Promise<{ data: PropertyListData; page: number; limit: number; total: number }>;
+  adminList(adminId: string, query: unknown): Promise<{ data: PropertyAdminListData; page: number; limit: number; total: number }>;
   adminGet(adminId: string, id: string): Promise<PropertyData>;
   duplicates(adminId: string, query: unknown): Promise<PropertyDuplicateData>;
   create(claims: AccessTokenClaims, input: PropertyDraftCreate, context: PropertyMutationContext): Promise<PropertyData>;
@@ -228,7 +229,7 @@ export function createPropertyService(dependencies: { repository: PropertyReposi
       const query = propertyAdminListQuerySchema.parse(unparsedQuery) as PropertyAdminListQuery;
       const result = await dependencies.repository.listAdmin(query);
       const project = await adminProjection(adminId, false, await dependencies.sourceNames?.(result.items));
-      return { data: { items: await Promise.all(result.items.map(project)) }, page: query.page, limit: query.limit, total: result.total };
+      return { data: { items: await Promise.all(result.items.map(project)), summary: result.summary }, page: query.page, limit: query.limit, total: result.total };
     },
     async adminGet(adminId, id) {
       await adminViewPermission(adminId);

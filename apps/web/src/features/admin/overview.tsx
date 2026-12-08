@@ -210,6 +210,7 @@ function StatePanel({ state, locale, onRetry }: { readonly state: Exclude<AdminO
 }
 
 const platformMetrics: readonly AdminMetricKey[] = ['users', 'seekers', 'providers', 'verifiedProviders'];
+const publishedPropertiesPath = '/admin/properties?status=published&active=true&publicOnly=true';
 const operationMetrics: readonly AdminMetricKey[] = ['publishedProperties', 'openRequests', 'pendingReviews'];
 
 function MetricCard({ value, label, href, testId, icon = 'properties', money = false, locale = 'en' }: { readonly value: number; readonly label: string; readonly href: string; readonly testId?: string; readonly icon?: AdminSidebarIcon; readonly money?: boolean; readonly locale?: SupportedLocale }) {
@@ -224,7 +225,7 @@ function MetricCard({ value, label, href, testId, icon = 'properties', money = f
 
 function MetricSection({ title, metrics, data, locale }: { readonly title: string; readonly metrics: readonly AdminMetricKey[]; readonly data: AdminOverviewMetrics; readonly locale: SupportedLocale }) {
   const copy = getAdminCopy(locale);
-  const paths: Record<AdminMetricKey, string> = { users: '/admin/users', seekers: '/admin/property-seekers', providers: '/admin/providers', verifiedProviders: '/admin/providers', publishedProperties: '/admin/properties?status=published&active=true', openRequests: '/admin/requests', pendingReviews: '/admin#admin-overview-queue-title' };
+  const paths: Record<AdminMetricKey, string> = { users: '/admin/users', seekers: '/admin/property-seekers', providers: '/admin/providers', verifiedProviders: '/admin/providers', publishedProperties: publishedPropertiesPath, openRequests: '/admin/requests', pendingReviews: '/admin#admin-overview-queue-title' };
   return (
     <section className="admin-dashboard__metric-section" aria-labelledby={`admin-${title.replaceAll(' ', '-').toLowerCase()}-title`}>
       <div className="admin-dashboard__section-heading">
@@ -251,7 +252,7 @@ function ExtendedOverview({ data, locale }: { readonly data: AdminOverviewData; 
   const copy = getAdminCopy(locale);
   const sections: readonly OverviewGroup[] = [
     { title: copy.nav.properties, cards: [
-      { label: copy.overview.metrics.publishedProperties, value: data.metrics.publishedProperties, path: '/admin/properties?status=published&active=true', icon: 'properties' },
+      { label: copy.overview.metrics.publishedProperties, value: data.metrics.publishedProperties, path: publishedPropertiesPath, icon: 'properties' },
       { label: copy.overview.metrics.pendingReviews, value: data.metrics.pendingReviews, path: '/admin#admin-overview-queue-title', icon: 'requests' },
       { label: copy.nav.providers, value: data.metrics.providers, path: '/admin/providers', icon: 'providers' },
       { label: copy.nav.audit, path: '/admin/audit-logs', icon: 'audit' }

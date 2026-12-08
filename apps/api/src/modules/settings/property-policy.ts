@@ -76,6 +76,10 @@ export function unexpiredPropertyFilter(now = new Date()): { expiresAt: { $not: 
   return { expiresAt: { $not: { $lte: now } } };
 }
 
+export function publishedPropertyFilter(now = new Date()) {
+  return { status: 'published', active: true, ...unexpiredPropertyFilter(now) } as const;
+}
+
 export function createMongoosePropertySettingsReader(connection: Connection): PropertySettingsReader {
   return {
     async read() {

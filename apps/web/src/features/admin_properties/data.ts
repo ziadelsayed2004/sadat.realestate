@@ -1,10 +1,10 @@
 import {
   propertyAdminListQuerySchema,
+  propertyAdminListDataSchema,
   propertyDataSchema,
   propertyDuplicateDataSchema,
   propertyDuplicateQuerySchema,
   propertyIdParamsSchema,
-  propertyListDataSchema,
   propertyReportDataSchema,
   propertyReportIdParamsSchema,
   propertyReportListDataSchema,
@@ -14,6 +14,7 @@ import {
   propertyVisibilitySchema,
   successEnvelopeSchema,
   type PropertyAdminListQuery,
+  type PropertyAdminListData,
   type PropertyData,
   type PropertyDuplicateData,
   type PropertyDuplicateQuery,
@@ -32,7 +33,7 @@ export const ADMIN_PROPERTY_REVIEW_ROUTE = '/admin/properties/review' as const;
 export const ADMIN_PROPERTY_DUPLICATES_ROUTE = '/admin/properties/possible-duplicates' as const;
 export const ADMIN_PROPERTY_REPORTS_ROUTE = '/admin/property-reports' as const;
 
-const propertyListSuccessEnvelopeSchema = successEnvelopeSchema(propertyListDataSchema);
+const propertyListSuccessEnvelopeSchema = successEnvelopeSchema(propertyAdminListDataSchema);
 const propertySuccessEnvelopeSchema = successEnvelopeSchema(propertyDataSchema);
 const propertyDuplicateSuccessEnvelopeSchema = successEnvelopeSchema(propertyDuplicateDataSchema);
 const propertyReportListSuccessEnvelopeSchema = successEnvelopeSchema(propertyReportListDataSchema);
@@ -73,6 +74,7 @@ export type AdminPropertyReportResolver = (reportId: string, input: PropertyRepo
 
 type PropertyListWithMeta = {
   readonly items: readonly PropertyData[];
+  readonly summary?: PropertyAdminListData['summary'];
   readonly page: number;
   readonly limit: number;
   readonly total: number;
@@ -98,6 +100,7 @@ export async function loadAdminProperties(options: AdminPropertiesLoadOptions = 
   });
   return {
     items: response.data.data.items,
+    ...(response.data.data.summary === undefined ? {} : { summary: response.data.data.summary }),
     page: response.data.meta.page ?? query.page,
     limit: response.data.meta.limit ?? query.limit,
     total: response.data.meta.total ?? response.data.data.items.length

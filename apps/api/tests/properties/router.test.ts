@@ -38,6 +38,24 @@ async function run(fn: (url: string) => Promise<void>, overrides: Partial<Proper
 }
 const request = (url: string, method: string, path: string, token: string, body?: unknown) => fetch(url + path, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
 
+test('returns the server summary and scoped total even when the requested page has no rows', async () => {
+  const summary = { byStatus: { published: 53 }, publishedVisible: 53 };
+  await run(async url => {
+    const response = await request(url, 'GET', '/api/v1/admin/properties?publicOnly=true&page=4', 'admin');
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.deepEqual(result.data, { items: [], summary });
+    assert.equal(result.meta.total, 53);
+    assert.equal(result.meta.page, 4);
+  }, { service: {
+    ...service,
+    async adminList(_actorId, query) {
+      assert.deepEqual(query, { publicOnly: true, page: 4, limit: 20, sort: 'updatedAt', direction: 'desc' });
+      return { data: { items: [], summary }, page: 4, limit: 20, total: 53 };
+    }
+  } });
+});
+
 test('map coordinates prefer the actual pin and never invent coordinates from place names or camera positions', () => {
   const expected = { latitude: 30.62, longitude: 30.74 };
   for (const url of ['https://www.google.com/maps/search/30.62,+30.74?entry=tts', 'https://www.google.com/maps/search/?api=1&query=30.62%2C30.74', 'https://maps.google.com/?q=30.62,30.74', 'https://www.google.com/maps/@30.62,30.74,15z', 'https://www.google.com/maps/place/Home/@31,32,15z/data=!4m2!3d30.62!4d30.74', 'https://maps.apple.com/?ll=30.62,30.74', 'https://maps.apple.com/place?coordinate=30.62,30.74', 'https://www.google.com/maps/dir/?api=1&destination=30.62,30.74']) {

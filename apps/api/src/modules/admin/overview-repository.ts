@@ -3,6 +3,7 @@ import type { AdminOverviewMetrics, AdminOverviewQuery } from '@sadat-real-estat
 import type { AdminOverviewAggregationSource } from './overview-service.js';
 import { createMongooseAdvertisingFinancialSource } from '../reports/advertising-ledger-repository.js';
 import { advertisingSummary } from '../reports/advertising-summary.js';
+import { publishedPropertyFilter } from '../settings/property-policy.js';
 
 type MongoCollection = ReturnType<Connection['collection']>;
 export type AdminOverviewFilter = NonNullable<Parameters<MongoCollection['countDocuments']>[0]>;
@@ -28,7 +29,8 @@ function dateRange(field: string, range: AdminOverviewQuery): AdminOverviewFilte
 }
 
 export function createAdminOverviewSource(
-  store: AdminOverviewCountStore
+  store: AdminOverviewCountStore,
+  now: () => Date = () => new Date()
 ): AdminOverviewAggregationSource {
   return {
     async aggregate(range): Promise<AdminOverviewMetrics> {
@@ -51,7 +53,7 @@ export function createAdminOverviewSource(
         store.count('users', { ...userCreated, roleType: 'provider' }),
         store.count('users', { ...userCreated, roleType: 'provider', status: 'verified' }),
         // This card is current inventory, rather than publications during the activity range.
-        store.count('properties', { status: 'published', active: true }),
+        store.count('properties', publishedPropertyFilter(now())),
         store.count('requests', {
           ...dateRange('createdAt', range),
           status: { $nin: ['resolved', 'cancelled', 'closed'] }

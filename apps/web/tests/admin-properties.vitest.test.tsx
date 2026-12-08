@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import {
   propertyDataSchema,
   propertyDuplicateDataSchema,
@@ -17,7 +17,7 @@ import {
 } from '../src/features/admin_properties/index.ts';
 import { ApiClient } from '../src/features/contracts/index.ts';
 import { renderWithLocale } from '../src/features/testing/index.ts';
-import type { AdminPropertyListData } from '../src/features/admin_properties/index.ts';
+import type { AdminPropertiesLoader, AdminPropertyListData } from '../src/features/admin_properties/index.ts';
 import { getAdminPropertiesCopy } from '../src/features/admin_properties/copy.ts';
 import { FeaturedPropertyControl } from '../src/features/admin_properties/featured.tsx';
 import { PropertyReviewSummary } from '../src/features/admin_properties/review-summary.tsx';
@@ -119,6 +119,7 @@ function envelope(data: unknown, meta: Record<string, unknown> = {}): Response {
 describe('Admin property management contracts and views', () => {
   it.each([
     { query: 'deactivationStatus=pending', expected: { deactivationStatus: 'pending' } },
+    { query: 'status=published&active=true&publicOnly=true', expected: { status: 'published', active: true, publicOnly: true } },
     { query: 'status=published&active=true', expected: { status: 'published', active: true } },
     { query: 'status=published&active=false', expected: { status: 'published', active: false } },
     { query: 'status=invalid&active=invalid', expected: {} }
@@ -129,6 +130,58 @@ describe('Admin property management contracts and views', () => {
     expect(load.mock.calls[0]?.[0]).toEqual({ page: 1, limit: 20, sort: 'updatedAt', direction: 'desc', ...expected });
     expect(document.getElementById('admin-properties-status')).toHaveValue(expected.status ?? '');
     expect(document.getElementById('admin-properties-active')).toHaveValue(expected.active === undefined ? '' : String(expected.active));
+  });
+  it('shows the server totals across pages and recalculates them for a status filter', async () => {
+    const copy = getAdminPropertiesCopy('en');
+    const published = { ...property, status: 'published' as const };
+    const hidden = { ...property, id: candidateId, name: { en: 'Hidden property' }, status: 'hidden' as const };
+    const summary = { byStatus: { published: 55, pending_review: 22, hidden: 2 }, publishedVisible: 53 };
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const query = new URL(String(input), 'http://sadat-real-estate.local').searchParams;
+      const page = Number(query.get('page'));
+      if (query.get('search') === 'unmatched') {
+        return envelope({ items: [], summary: { byStatus: {}, publishedVisible: 0 } }, { page, limit: 20, total: 0 });
+      }
+      if (query.get('status') === 'hidden') {
+        return envelope({ items: [hidden], summary: { byStatus: { hidden: 2 }, publishedVisible: 0 } }, { page, limit: 20, total: 2 });
+      }
+      return envelope({ items: [page === 1 ? published : hidden], summary }, { page, limit: 20, total: 79 });
+    });
+    const apiClient = new ApiClient({ fetcher });
+    const loadProperties: AdminPropertiesLoader = (query, signal) => loadAdminProperties({ apiClient, authorization, query, signal });
+    const metric = (index: number) => screen.getByTestId(`admin-property-metric-${index}`).querySelector('strong');
+    renderWithLocale(<AdminProperties locale="en" session={session} view="list" url="/admin/properties?lang=en" loadProperties={loadProperties} />, { locale: 'en' });
+
+    await screen.findByTestId(`admin-property-${published.id}`);
+    expect(metric(0)).toHaveTextContent(/^79$/);
+    expect(metric(1)).toHaveTextContent(/^53$/);
+    expect(metric(2)).toHaveTextContent(/^22$/);
+    fireEvent.click(screen.getByRole('button', { name: copy.next }));
+    await screen.findByTestId(`admin-property-${hidden.id}`);
+    expect(screen.queryByTestId(`admin-property-${published.id}`)).not.toBeInTheDocument();
+    expect(screen.getByText(copy.page(2, 4))).toBeInTheDocument();
+    expect(metric(0)).toHaveTextContent(/^79$/);
+    expect(metric(1)).toHaveTextContent(/^53$/);
+
+    const statusStrip = screen.getByRole('group', { name: copy.statusTabsLabel });
+    fireEvent.click(within(statusStrip).getByRole('button', { name: copy.status.hidden }));
+    await screen.findByText(copy.page(1, 1));
+    expect(metric(0)).toHaveTextContent(/^2$/);
+    expect(metric(1)).toHaveTextContent(/^0$/);
+    expect(metric(5)).toHaveTextContent(/^2$/);
+
+    const filters = screen.getByRole('search', { name: copy.searchLabel });
+    fireEvent.change(within(filters).getByRole('searchbox'), { target: { value: 'unmatched' } });
+    fireEvent.submit(filters);
+    await screen.findByRole('heading', { name: copy.states.empty.title });
+    expect(metric(0)).toHaveTextContent(/^0$/);
+    expect(metric(5)).toHaveTextContent(/^0$/);
+  });
+  it('leaves unknown status totals unavailable when an older response contains only one page', async () => {
+    renderWithLocale(<AdminProperties locale="en" session={session} view="list" initialProperties={{ ...properties, total: 79 }} />, { locale: 'en' });
+    await screen.findByTestId(`admin-property-${property.id}`);
+    expect(screen.getByTestId('admin-property-metric-0').querySelector('strong')).toHaveTextContent(/^79$/);
+    expect(screen.getByTestId('admin-property-metric-2').querySelector('strong')).toHaveTextContent(/^—$/);
   });
   it.each(['ar', 'en'] as const)('opens a dedicated pending deactivation list and retains its filter when searching in %s', async locale => {
     const load = vi.fn().mockResolvedValue(properties);

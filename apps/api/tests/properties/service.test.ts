@@ -119,7 +119,13 @@ function fixture(ready = false, settings?: { requiresAdminReview: boolean; publi
     async findOwned(owner, target) { const property = rows.get(target); return property?.providerId === owner ? property : null; },
     async findByIdAny(target) { return rows.get(target) ?? null; },
     async listOwned(owner, query) { const items = [...rows.values()].filter(property => property.providerId === owner && (!query.status || property.status === query.status)); return { items: items.slice((query.page - 1) * query.limit, query.page * query.limit), total: items.length }; },
-    async listAdmin(query) { const items = [...rows.values()].filter(property => (!query.status || property.status === query.status) && (query.providerId === undefined || property.providerId === query.providerId)); return { items: items.slice((query.page - 1) * query.limit, query.page * query.limit), total: items.length }; },
+    async listAdmin(query) {
+      const visible = (property: StoredProperty) => property.status === 'published' && property.active && (!property.expiresAt || property.expiresAt > new Date());
+      const items = [...rows.values()].filter(property => (!query.status || property.status === query.status) && (query.providerId === undefined || property.providerId === query.providerId) && (!query.publicOnly || visible(property)));
+      const byStatus: Partial<Record<StoredProperty['status'], number>> = {};
+      for (const { status } of items) byStatus[status] = (byStatus[status] ?? 0) + 1;
+      return { items: items.slice((query.page - 1) * query.limit, query.page * query.limit), total: items.length, summary: { byStatus, publishedVisible: items.filter(visible).length } };
+    },
     async findPotentialDuplicates(target, limit) { if (!rows.has(target)) return null; const current = rows.get(target)!; const items = [...rows.values()].filter(property => property.id !== target && property.status !== 'archived' && (property.slug === current.slug || (property.locationId && property.locationId === current.locationId && property.transactionType === current.transactionType) || Object.values(property.name).some(name => Object.values(current.name).some(otherName => name && otherName && name.trim().toLowerCase() === otherName.trim().toLowerCase())))).slice(0, limit).map(property => ({ candidateId: property.id, signals: ['same_slug'] as const, explanation: 'Deterministic signals: same_slug' })); return { propertyId: target, items, total: items.length }; },
     async create(input) { const property = record({ ...input.property, id: '5123456789abcdef01234567', version: 0, createdAt: input.metadata.changedAt, updatedAt: input.metadata.changedAt }); rows.set(property.id, property); return { kind: 'written', property }; },
     async updateCore(input) {
@@ -293,6 +299,7 @@ test('admin list requires view permission and exposes safe state actions', async
   const { service } = fixture();
   const result = await service.adminList(admin, { status: 'draft', page: 1, limit: 20, sort: 'updatedAt', direction: 'desc' });
   assert.deepEqual(result.data.items[0]?.availableActions, ['archive', 'update']);
+  assert.deepEqual(result.data.summary, { byStatus: { draft: 1 }, publishedVisible: 0 });
   await assert.rejects(service.adminList(other, { page: 1, limit: 20, sort: 'updatedAt', direction: 'desc' }), error => error instanceof PropertyServiceError && error.code === 'PROPERTY_FORBIDDEN');
 });
 
