@@ -51,7 +51,6 @@
 .public-homepage__banner-copy > * { flex-shrink: 0; min-inline-size: 0; }
 .public-homepage__banner-copy > .public-homepage__banner-text {
   --scrollbar-thumb: var(--color-brand-accent);
-  --scrollbar-track: rgb(255 255 255 / 0.1);
 
   flex-shrink: 1;
   min-block-size: 0;
