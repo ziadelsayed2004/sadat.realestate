@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { SupportedLocale } from '@sadat-real-estate/contracts';
 import { LocaleSwitcher } from '../localization/index.ts';
 
@@ -10,6 +10,16 @@ export function DashboardLanguage({ locale }: { readonly locale: SupportedLocale
     <div className="dashboard-sidebar-language">
       <span>{locale === 'ar' ? 'لغة العرض' : 'Display language'}</span>
       <LocaleSwitcher locale={locale} onLocaleChange={onLocaleChange} placement="up" />
+    </div>
+  );
+}
+
+export function DashboardHeaderTools({ locale, children }: { readonly locale: SupportedLocale; readonly children: ReactNode }) {
+  const onLocaleChange = useContext(DashboardLocaleContext);
+  return (
+    <div className="dashboard-header-tools">
+      <LocaleSwitcher className="dashboard-header-language" locale={locale} onLocaleChange={onLocaleChange} />
+      {children}
     </div>
   );
 }

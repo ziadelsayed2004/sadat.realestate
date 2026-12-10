@@ -15,7 +15,7 @@ import { DashboardAccountMenu, UserGuideIcon } from '../dashboard_account/menu.t
 import { createProviderNotificationsLoader, type ProviderNotificationsLoader } from './notifications-data.ts';
 import type { NotificationListData } from '@sadat-real-estate/contracts';
 import { providerPropertyOpenPath } from './property-path.ts';
-import { DashboardLanguage, useDashboardNavigation } from '../dashboard_account/chrome.tsx';
+import { DashboardHeaderTools, DashboardLanguage, useDashboardNavigation } from '../dashboard_account/chrome.tsx';
 
 export type ProviderOverviewViewState = ProviderOverviewBaseState;
 
@@ -163,7 +163,9 @@ export function ProviderNavigation({ locale, activePath, authClient, unreadCount
         </a> : null}
         <DashboardAccountMenu locale={locale} settingsHref={localeForProviderPath(locale, '/provider/settings')} guideHref={localeForProviderPath(locale, '/provider/user-guide')} signingOut={signingOut} onSignOut={signOut}><span className="provider-dashboard__topbar-avatar" aria-hidden="true">{locale === 'ar' ? 'م' : 'P'}</span></DashboardAccountMenu>
         </div>
-        <a className="dashboard-header-brand" href={localeForProviderPath(locale, '/')} aria-label={websiteLabel}><img src="/assets/sadat-real-estate-logo.png" alt="" width="56" height="49" /></a>
+        <DashboardHeaderTools locale={locale}>
+          <a className="dashboard-header-brand" href={localeForProviderPath(locale, '/')} aria-label={websiteLabel}><img src="/assets/sadat-real-estate-logo.png" alt="" width="56" height="49" /></a>
+        </DashboardHeaderTools>
       </header>
       {mobileMenuOpen ? <button className="provider-dashboard__navigation-backdrop" type="button" aria-label={locale === 'ar' ? 'إغلاق قائمة التنقل' : 'Close navigation menu'} onClick={() => setMobileMenuOpen(false)} /> : null}
       <nav id="provider-dashboard-navigation" className="provider-dashboard__navigation" aria-label={copy.overview.eyebrow} data-mobile-open={mobileMenuOpen ? 'true' : undefined}>

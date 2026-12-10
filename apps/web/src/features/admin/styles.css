@@ -1,5 +1,3 @@
-@import '../dashboard_account/styles.css';
-
 /* Shared administration surfaces and controls. */
 .route-shell--admin { --admin-canvas: #f5f7f5; --admin-border: #e0e7e1; }
 .route-shell--admin .route-shell__body { background: var(--admin-canvas) !important; }
@@ -12,7 +10,6 @@
 .route-shell--admin .admin-dashboard__metric { min-inline-size: 0; border-color: var(--admin-border); box-shadow: 0 4px 16px #183c2510; }
 .route-shell--admin .admin-dashboard__metric strong { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .route-shell--admin .admin-dashboard__metric-icon { background: #eaf4ee; color: #155b4f; border-radius: 12px; }
-.route-shell--admin .admin-shell-header__search { background: #f5f7f5; border-color: var(--admin-border); }
 .route-shell--admin .admin-section-search:focus-within { outline: none; box-shadow: 0 0 0 3px #155b4f24; }
 .route-shell--admin .admin-dashboard__navigation a { line-height: 1.6; }
 .route-shell--admin .admin-dashboard__navigation a[aria-current="page"] { background: #eaf3ec; color: #155b4f; }
@@ -21,56 +18,15 @@
   display: none;
 }
 
-.route-shell--admin > .route-shell__header { --asset-logo-max-block-size: 3rem; min-height: 64px; min-block-size: 64px; padding-block: 8px; }
-.admin-shell-header { direction: ltr; display: flex; flex: 1; align-items: center; gap: 16px; min-width: 0; }
-.admin-shell-header__identity { direction: rtl; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .admin-shell-header__avatar { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; background: #e4eee9; color: #155b4f; font-weight: 800; }
 .admin-shell-header__identity-copy { display: grid; gap: 2px; color: #1b2942; font-size: .78rem; }
 .admin-shell-header__identity-copy small { color: #8a94a5; }
-.admin-shell-header__search { direction: rtl; display: flex; flex: 1; align-items: center; max-width: 540px; margin-inline: auto; padding: 9px 16px; border: 1px solid #e5d9bd; border-radius: 999px; background: #f8efd9; color: #69768b; }
-.admin-shell-header__search input { width: 100%; border: 0; outline: 0; background: transparent; color: inherit; }
-.admin-section-search { position: relative; min-inline-size: 0; direction: inherit; }
 .admin-section-search:focus-within { outline: 2px solid #155b4f; outline-offset: 2px; }
 .admin-section-search__results { position: absolute; inset-block-start: calc(100% + 8px); inset-inline: 0; z-index: 100; padding: 12px; max-block-size: 60vh; overflow-y: auto; border: 1px solid #e5d9bd; border-radius: 16px; background: #fff; box-shadow: 0 8px 24px rgb(30 40 50 / 16%); text-align: start; }
 .admin-section-search__results p { margin: 4px 8px 8px; font-size: .8rem; }
 .admin-section-search__results ul { list-style: none; margin: 0; padding: 0; }
 .admin-section-search__results a { display: block; padding: 10px; border-radius: 8px; color: #155b4f; font-weight: 700; text-decoration: none; }
 .admin-section-search__results a:hover, .admin-section-search__results a:focus-visible { background: #f8efd9; outline: 2px solid #155b4f; }
-.admin-shell-header__menu {
-  display: none;
-  width: 44px;
-  height: 44px;
-  flex: 0 0 44px;
-  place-items: center;
-  padding: 0;
-  border: 1px solid #d8ceb7;
-  border-radius: 13px;
-  background: #fff;
-  color: #1b2942;
-  cursor: pointer;
-  box-shadow: 0 4px 12px rgb(31 53 95 / 8%);
-}
-
-.admin-shell-header__menu-glyph {
-  display: grid;
-  width: 22px;
-  height: 18px;
-  align-content: space-between;
-}
-
-.admin-shell-header__menu-glyph i {
-  display: block;
-  width: 100%;
-  height: 2px;
-  border-radius: 999px;
-  background: currentColor;
-  transform-origin: center;
-  transition: transform 180ms ease, opacity 140ms ease;
-}
-
-.admin-shell-header__menu[aria-expanded="true"] .admin-shell-header__menu-glyph i:first-child { transform: translateY(8px) rotate(45deg); }
-.admin-shell-header__menu[aria-expanded="true"] .admin-shell-header__menu-glyph i:nth-child(2) { opacity: 0; transform: scaleX(.4); }
-.admin-shell-header__menu[aria-expanded="true"] .admin-shell-header__menu-glyph i:last-child { transform: translateY(-8px) rotate(-45deg); }
 .admin-dashboard__navigation-backdrop { display: none; }
 
 .route-shell--admin .route-shell__body {
@@ -175,7 +131,6 @@
   padding: 12px 8px;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: #c5cbd3 transparent;
   overflow-x: hidden;
   overscroll-behavior: contain;
 }
@@ -571,24 +526,12 @@
 }
 
 @media (min-width: 1101px) {
-  .route-shell--admin > .route-shell__header { position: sticky; top: 0; z-index: 30; height: 64px; flex-wrap: nowrap; }
   .admin-dashboard__navigation { top: 64px; height: calc(100dvh - 64px); }
   .route-shell--admin[data-admin-sidebar-open="false"] .route-shell__body > .app-main > :has(> .admin-dashboard__navigation) { grid-template-columns: minmax(0, 1fr); }
   .route-shell--admin[data-admin-sidebar-open="false"] .admin-dashboard__navigation { display: none; }
 }
 
 @media (max-width: 1100px) {
-  .route-shell--admin > .route-shell__header {
-    position: sticky;
-    z-index: 60;
-    top: 0;
-    min-height: 64px;
-    flex-flow: row nowrap;
-    align-items: center;
-  }
-
-  .admin-shell-header__menu { display: grid; }
-
   .admin-dashboard__navigation-backdrop {
     position: fixed;
     z-index: 50;
@@ -707,13 +650,6 @@
 }
 
 @media (max-width: 760px) {
-  .admin-shell-header__search { display: none; }
-  .admin-shell-header { justify-content: center; gap: 10px; }
-  .admin-shell-header__identity { display: none; }
-  .admin-shell-header__menu { position: absolute; top: 10px; }
-  .route-shell--admin[dir="rtl"] .admin-shell-header__menu { right: auto; left: 12px; }
-  .route-shell--admin[dir="ltr"] .admin-shell-header__menu { right: 12px; left: auto; }
-  .route-shell--admin > .route-shell__header { padding: 8px 12px; }
   .route-shell--admin .app-main > :has(> .admin-dashboard__navigation) {
     min-width: 0 !important;
     overflow: clip;
@@ -749,7 +685,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .admin-shell-header__menu-glyph i,
   .admin-dashboard__navigation,
   .admin-dashboard__navigation-backdrop {
     transition-duration: 0.01ms !important;

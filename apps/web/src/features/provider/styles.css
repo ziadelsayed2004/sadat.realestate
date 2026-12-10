@@ -1,4 +1,4 @@
-@import '../dashboard_account/styles.css';
+@import '../dashboard_account/navigation.css';
 
 .route-shell--provider .route-shell__navigation {
   display: none;
@@ -53,19 +53,6 @@
   border-inline-end: 1px solid #edf0f4;
   background: #fff;
   color: #516078;
-}
-
-.provider-dashboard__topbar {
-  grid-column: 2;
-  grid-row: 1;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  height: 56px;
-  padding: 0 16px;
-  background: #fff;
-  border-bottom: 1px solid #f3f4f6;
 }
 
 .provider-dashboard__topbar-spacer { flex: 1 1 auto; }
@@ -528,8 +515,6 @@
   .provider-dashboard__navigation .provider-dashboard__brand span,
   .provider-dashboard__navigation-footer { display: none; }
 
-  .provider-dashboard__topbar { grid-column: 2; grid-row: 1; height: 64px; }
-
   .provider-dashboard__navigation-title {
     display: none;
   }
@@ -564,14 +549,6 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 56px minmax(0, 1fr);
     padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .provider-dashboard__topbar {
-    grid-column: 1;
-    height: 56px;
-    justify-content: space-between;
-    gap: 6px;
-    padding-inline: 12px;
   }
 
   .provider-dashboard__menu-button {

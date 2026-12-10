@@ -11,7 +11,7 @@ import { DashboardAccountMenu } from '../dashboard_account/menu.tsx';
 import { AdminSectionSearch } from './admin-section-search.tsx';
 import { AdminAccountContext, AdminAccountProvider } from './admin-account.tsx';
 import type { AuthSnapshot } from '../auth/store.ts';
-import { DashboardLocaleContext, useDashboardNavigation } from '../dashboard_account/chrome.tsx';
+import { DashboardHeaderTools, DashboardLocaleContext, useDashboardNavigation } from '../dashboard_account/chrome.tsx';
 
 export type ShellKind = 'public' | 'auth' | 'seeker' | 'provider' | 'admin';
 
@@ -106,29 +106,29 @@ function ShellFrame({ kind, route, locale, copy, assets, authClient, onLocaleCha
             </>}
           </div>
         ) : (
-          <div className="admin-shell-header" data-admin-header="true">
+          <>
             <div className="dashboard-header-actions">
-            <button
-              aria-controls="admin-dashboard-navigation"
-              aria-expanded={adminSidebarOpen}
-              aria-label={adminSidebarOpen ? adminHeader.closeMenu : adminHeader.menu}
-              className="admin-shell-header__menu"
-              data-testid="admin-sidebar-toggle"
-              onClick={() => setAdminSidebarOpen(open => !open)}
-              type="button"
-            >
-              <span aria-hidden="true" className="admin-shell-header__menu-glyph"><i /><i /><i /></span>
-            </button>
-            <AdminAttentionBell locale={locale} />
-            <DashboardAccountMenu locale={locale} triggerClassName="admin-shell-header__identity" settingsHref={`/admin/settings?lang=${locale}`} settingsLabel={locale === 'ar' ? 'الإعدادات العامة' : 'General settings'} guideHref={`/admin/user-guide?lang=${locale}`} signingOut={signingOut} onSignOut={signOut}>
-              <span aria-hidden="true" className="admin-shell-header__avatar">{account?.displayName.slice(0, 1) ?? 'م'}</span>
-              <span className="admin-shell-header__identity-copy"><strong>{account?.displayName ?? adminHeader.role}</strong><small>{surfaceLabel}</small></span>
-            </DashboardAccountMenu>
+              <button
+                aria-controls="admin-dashboard-navigation"
+                aria-expanded={adminSidebarOpen}
+                aria-label={adminSidebarOpen ? adminHeader.closeMenu : adminHeader.menu}
+                className="admin-shell-header__menu"
+                data-testid="admin-sidebar-toggle"
+                onClick={() => setAdminSidebarOpen(open => !open)}
+                type="button"
+              >
+                <span aria-hidden="true" className="admin-shell-header__menu-glyph"><i /><i /><i /></span>
+              </button>
+              <AdminAttentionBell locale={locale} />
+              <DashboardAccountMenu locale={locale} triggerClassName="admin-shell-header__identity" settingsHref={`/admin/settings?lang=${locale}`} settingsLabel={locale === 'ar' ? 'الإعدادات العامة' : 'General settings'} guideHref={`/admin/user-guide?lang=${locale}`} signingOut={signingOut} onSignOut={signOut}>
+                <span aria-hidden="true" className="admin-shell-header__avatar">{account?.displayName.slice(0, 1) ?? 'م'}</span>
+                <span className="admin-shell-header__identity-copy"><strong dir="auto">{account?.displayName ?? adminHeader.role}</strong><small>{surfaceLabel}</small></span>
+              </DashboardAccountMenu>
             </div>
             <AdminSectionSearch locale={locale} label={adminHeader.searchLabel} placeholder={adminHeader.search} />
-          </div>
+            <DashboardHeaderTools locale={locale}><BrandMark label={copy.brand} assets={assets} /></DashboardHeaderTools>
+          </>
         )}
-        {kind === 'admin' ? <BrandMark label={copy.brand} assets={assets} /> : null}
         </header>
         {kind === 'admin' ? <button aria-label={adminHeader?.closeMenu} className="admin-dashboard__navigation-backdrop" data-testid="admin-sidebar-backdrop" onClick={() => setAdminSidebarOpen(false)} type="button" /> : null}
         {dashboard ? (

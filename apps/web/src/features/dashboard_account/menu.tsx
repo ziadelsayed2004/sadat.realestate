@@ -27,22 +27,31 @@ export function DashboardAccountMenu({ locale, children, triggerClassName = '', 
     if (!open) return undefined;
     const controls = menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)');
     const position = () => {
+      const panel = menu.current;
       const bounds = trigger.current?.getBoundingClientRect();
-      if (!menu.current || !bounds) return;
-      const width = menu.current.getBoundingClientRect().width;
-      const height = menu.current.getBoundingClientRect().height;
-      menu.current.style.left = `${Math.max(8, Math.min(bounds.left, window.innerWidth - width - 8))}px`;
-      menu.current.style.top = `${Math.max(8, Math.min(bounds.bottom + 8, window.innerHeight - height - 8))}px`;
+      if (!panel || !bounds) return;
+      const viewport = document.documentElement;
+      const gap = 8;
+      const top = Math.max(gap, bounds.bottom + gap);
+      panel.style.maxWidth = `${Math.max(0, viewport.clientWidth - 2 * gap)}px`;
+      panel.style.maxHeight = `${Math.max(0, viewport.clientHeight - top - gap)}px`;
+      const width = panel.getBoundingClientRect().width;
+      const anchor = locale === 'ar' ? bounds.right - width : bounds.left;
+      // The client area excludes classic scrollbar gutters, including RTL gutters on the left.
+      const left = viewport.clientLeft + gap;
+      const right = viewport.clientLeft + viewport.clientWidth - gap;
+      panel.style.left = `${Math.max(left, Math.min(anchor, right - width))}px`;
+      panel.style.top = `${top}px`;
     };
     position();
-    controls?.[focusLast.current ? controls.length - 1 : 0]?.focus({ preventScroll: true });
+    controls?.[focusLast.current ? controls.length - 1 : 0]?.focus();
     const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
     document.addEventListener('pointerdown', outside);
     const close = () => setOpen(false);
     window.addEventListener('resize', close);
     window.addEventListener('scroll', position, true);
     return () => { document.removeEventListener('pointerdown', outside); window.removeEventListener('resize', close); window.removeEventListener('scroll', position, true); };
-  }, [open]);
+  }, [locale, open]);
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && open) {
       event.preventDefault();
@@ -54,7 +63,7 @@ export function DashboardAccountMenu({ locale, children, triggerClassName = '', 
       const controls = items();
       const index = controls.indexOf(document.activeElement as HTMLElement);
       const next = event.key === 'Home' ? 0 : event.key === 'End' ? controls.length - 1 : (index + (event.key === 'ArrowUp' ? -1 : 1) + controls.length) % controls.length;
-      controls[next]?.focus({ preventScroll: true });
+      controls[next]?.focus();
     }
   };
   return <div className="dashboard-account" dir={locale === 'ar' ? 'rtl' : 'ltr'} ref={root} onKeyDown={onKeyDown} onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false); }}>

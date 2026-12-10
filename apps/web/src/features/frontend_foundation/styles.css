@@ -3,8 +3,12 @@
 @import '../design_system/components.css';
 @import '../routing/styles.css';
 @import '../accessibility/styles.css';
+@import '../dashboard_account/styles.css';
 
 :root {
+  --scrollbar-thumb: var(--color-brand-primary);
+  --scrollbar-track: var(--color-brand-soft);
+
   color: var(--color-text);
   background: var(--color-page-background);
   font-family: var(--font-family-sans);
@@ -12,6 +16,24 @@
   text-rendering: optimizeLegibility;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar-track {
+    background-color: var(--scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border-radius: var(--radius-full);
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    scrollbar-color: auto;
+  }
 }
 
 * {
@@ -19,7 +41,7 @@
 }
 
 body {
-  min-width: 320px;
+  min-inline-size: min(320px, 100%);
   min-height: 100vh;
   margin: 0;
   background: var(--color-page-background);

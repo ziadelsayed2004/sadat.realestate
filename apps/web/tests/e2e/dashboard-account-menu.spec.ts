@@ -21,7 +21,7 @@ async function setup(page: Page, account: typeof accounts[number], locale: 'ar' 
 }
 
 for (const account of accounts) {
-  test(`${account} keeps dashboard controls together and language in the sidebar`, async ({ page }) => {
+  test(`${account} mirrors dashboard controls and places the language switcher responsively`, async ({ page }) => {
     const locale = test.info().project.name.endsWith('-en') ? 'en' : 'ar';
     const role = await setup(page, account, locale);
     const path = `/${role}/settings${role === 'admin' ? '/platform' : ''}`;
@@ -30,7 +30,9 @@ for (const account of accounts) {
       await page.goto(`${path}?lang=${locale}`);
       const header = page.locator('[data-dashboard-header]');
       await expect(header).toBeVisible();
-      await expect(header.locator('[data-custom-locale-switcher]')).toHaveCount(0);
+      const headerLanguage = header.locator('.dashboard-header-language');
+      if (width > 1100) await expect(headerLanguage).toBeVisible();
+      else await expect(headerLanguage).toBeHidden();
       const actions = header.locator('.dashboard-header-actions');
       const toggle = actions.locator('button[aria-controls]').first();
       const bell = actions.locator(role === 'admin' ? '.admin-attention__bell' : `.${role}-dashboard__topbar-notifications`);
@@ -45,17 +47,34 @@ for (const account of accounts) {
         expect(box!.height).toBeGreaterThanOrEqual(44);
       }
       const [menuBox, bellBox, accountBox] = controls;
+      const headerBox = (await header.boundingBox())!;
       if (locale === 'ar') {
         expect(menuBox!.x).toBeGreaterThanOrEqual(bellBox!.x + bellBox!.width);
         expect(bellBox!.x).toBeGreaterThanOrEqual(accountBox!.x + accountBox!.width);
-        expect(width - menuBox!.x - menuBox!.width).toBeLessThanOrEqual(24);
+        expect(headerBox.x + headerBox.width - menuBox!.x - menuBox!.width).toBeLessThanOrEqual(24);
       } else {
         expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(bellBox!.x);
         expect(bellBox!.x + bellBox!.width).toBeLessThanOrEqual(accountBox!.x);
-        expect(menuBox!.x).toBeLessThanOrEqual(24);
+        expect(menuBox!.x - headerBox.x).toBeLessThanOrEqual(24);
       }
       await accountMenu.click();
-      await expect(page.getByRole('menu')).toBeVisible();
+      const accountPanel = page.getByRole('menu');
+      await expect(accountPanel).toBeVisible();
+      const panel = await accountPanel.evaluate(element => {
+        const { clientLeft, clientWidth, clientHeight } = document.documentElement;
+        const { left, right, top, bottom } = element.getBoundingClientRect();
+        const hit = (x: number) => element.contains(document.elementFromPoint(x, (top + bottom) / 2));
+        return { left, right, top, bottom, clientLeft, clientWidth, clientHeight, visibleEdges: hit(left + 3) && hit(right - 3) };
+      });
+      expect(panel.left).toBeGreaterThanOrEqual(panel.clientLeft + 7);
+      expect(panel.right).toBeLessThanOrEqual(panel.clientLeft + panel.clientWidth - 7);
+      expect(panel.top).toBeGreaterThanOrEqual(accountBox!.y + accountBox!.height + 7);
+      expect(panel.bottom).toBeLessThanOrEqual(panel.clientHeight - 7);
+      expect(panel.visibleEdges).toBe(true);
+      if (width > 1100) {
+        const anchor = locale === 'ar' ? panel.right - accountBox!.x - accountBox!.width : panel.left - accountBox!.x;
+        expect(Math.abs(anchor)).toBeLessThan(1);
+      }
       await page.keyboard.press('Escape');
       // Open the compact drawer without changing the desktop rail state.
       if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
@@ -64,7 +83,9 @@ for (const account of accounts) {
       await expect(sidebar).toBeHidden();
       await toggle.click();
       await expect(sidebar).toBeVisible();
-      const language = sidebar.locator('.dashboard-sidebar-language');
+      const sidebarLanguage = sidebar.locator('.dashboard-sidebar-language');
+      if (width > 1100) await expect(sidebarLanguage).toBeHidden();
+      const language = width > 1100 ? headerLanguage : sidebarLanguage;
       await language.scrollIntoViewIfNeeded();
       await expect(language).toBeVisible();
       await language.locator('.custom-locale-pill-btn').click();

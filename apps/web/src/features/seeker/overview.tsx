@@ -14,7 +14,7 @@ import { getSeekerCopy } from './copy.ts';
 import { createSeekerNotificationsLoader, createSeekerOverviewLoader, createSeekerProfileLoader, isAuthenticatedSeekerSession, localeForSeekerPath, type SeekerAuthorizationSource, type SeekerOverviewLoader } from './data.ts';
 import './styles.css';
 import { DashboardAccountMenu, UserGuideIcon } from '../dashboard_account/menu.tsx';
-import { DashboardLanguage, useDashboardNavigation } from '../dashboard_account/chrome.tsx';
+import { DashboardHeaderTools, DashboardLanguage, useDashboardNavigation } from '../dashboard_account/chrome.tsx';
 
 export type SeekerOverviewViewState = 'loading' | 'empty' | 'error' | 'retry' | 'success' | 'permission';
 
@@ -162,14 +162,16 @@ export function SeekerNavigation({ locale, activePath, authClient, apiOrigin, on
           </a>
           <DashboardAccountMenu locale={locale} triggerClassName="seeker-dashboard__topbar-profile" settingsHref={localeForSeekerPath(locale, '/seeker/settings')} guideHref={localeForSeekerPath(locale, '/seeker/user-guide')} signingOut={signingOut} onSignOut={signOut}>
             <span className="seeker-dashboard__avatar" aria-hidden="true">{avatarLabel}</span>
-            <span className="seeker-dashboard__account-copy"><strong>{displayName ?? copy.overview.eyebrow}</strong><small>{roleLabel}</small></span>
+            <span className="seeker-dashboard__account-copy"><strong dir="auto">{displayName ?? copy.overview.eyebrow}</strong><small>{roleLabel}</small></span>
           </DashboardAccountMenu>
         </div>
         <a className="seeker-dashboard__search" href={localeForSeekerPath(locale, '/')} aria-label={searchLabel}>
           <SeekerIcon name="search" className="seeker-dashboard__search-icon" />
           <span className="seeker-dashboard__search-label">{searchLabel}</span>
         </a>
-        <a className="dashboard-header-brand" href={localeForSeekerPath(locale, '/')} aria-label={websiteLabel}><img src="/assets/sadat-real-estate-logo.png" alt="" width="56" height="49" /></a>
+        <DashboardHeaderTools locale={locale}>
+          <a className="dashboard-header-brand" href={localeForSeekerPath(locale, '/')} aria-label={websiteLabel}><img src="/assets/sadat-real-estate-logo.png" alt="" width="56" height="49" /></a>
+        </DashboardHeaderTools>
       </header>
       <button className={`seeker-dashboard__backdrop${menuOpen ? ' is-open' : ''}`} type="button" aria-label={closeMenuLabel} aria-hidden={!menuOpen} tabIndex={menuOpen ? 0 : -1} disabled={!menuOpen} onClick={() => setMenuOpen(false)} />
       <nav id="seeker-dashboard-navigation" className={`seeker-dashboard__nav${menuOpen ? ' is-open' : ''}`} aria-label={copy.overview.eyebrow}>
