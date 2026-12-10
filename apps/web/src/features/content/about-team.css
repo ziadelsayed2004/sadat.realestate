@@ -428,6 +428,7 @@
 }
 
 .public-team__media {
+  position: relative;
   block-size: 13rem;
   overflow: hidden;
   background: var(--color-surface-soft);

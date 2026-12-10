@@ -1,4 +1,4 @@
-import { CompanyPhoto } from './company-photo.tsx';
+import { CompanyPhoto } from '../design_system/company-photo.tsx';
 import { CompanyEditor } from './company-editor.tsx';
 import { OfficeIdentitySubscription } from './identity-subscription.tsx';
 import { ProviderSubscriptionGuide } from './subscription-guide.tsx';

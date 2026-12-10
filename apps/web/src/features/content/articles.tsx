@@ -173,7 +173,7 @@ function ArticleCard({
   return (
     <article className="public-articles__card" data-article-card>
       <div className="public-articles__card-media">
-        <PublicMediaImage src={article.imageUrl} alt={title} fallback={<UxStateView state="missing_image" title={copy.imageUnavailable} />} />
+        <PublicMediaImage src={article.imageUrl} alt={title} showLoading fallback={<UxStateView state="missing_image" title={copy.imageUnavailable} />} />
         {category === undefined ? null : <Badge className="public-articles__card-category" tone="warning">{category}</Badge>}
       </div>
       <div className="public-articles__card-body">

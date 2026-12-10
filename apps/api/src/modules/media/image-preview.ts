@@ -2,7 +2,8 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import sharp from 'sharp';
 
-export type ImagePreviewWidth = 320 | 960 | 1600;
+export const IMAGE_PREVIEW_WIDTHS = [160, 320, 960, 1600] as const;
+export type ImagePreviewWidth = (typeof IMAGE_PREVIEW_WIDTHS)[number];
 const previews = new Map<string, Buffer>();
 const pending = new Map<string, Promise<Buffer>>();
 const MAX_CACHE_BYTES = 16 * 1024 * 1024;

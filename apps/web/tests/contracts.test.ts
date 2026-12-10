@@ -45,6 +45,21 @@ test('default safe reads recover transient errors, but a timed-out write is neve
   assert.equal(writes, 1);
 });
 
+test('returns the service error when Retry-After is beyond the read deadline', async () => {
+  for (const retryAfter of ['60', new Date(Date.now() + 60_000).toUTCString()]) {
+    let calls = 0;
+    const client = new ApiClient({ fetcher: async () => {
+      calls++;
+      return new Response('', { status: 503, headers: { 'Retry-After': retryAfter } });
+    } });
+    await assert.rejects(client.request('/public/home', {
+      responseSchema: publicHomepageSuccessEnvelopeSchema,
+      signal: AbortSignal.timeout(500)
+    }), error => error instanceof ApiClientError && error.status === 503);
+    assert.equal(calls, 1);
+  }
+});
+
 test('session requests renew once after an explicit 401 and never replay forbidden or uncertain writes', async () => {
   let token = 'Bearer old'; let renewals = 0;
   const seen: string[] = [];

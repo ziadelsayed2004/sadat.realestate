@@ -1,5 +1,6 @@
 import { Types, type ClientSession, type Connection } from 'mongoose';
 import {
+  FIRST_SUPER_ADMIN_BOOTSTRAP_KEY,
   adminUserDataSchema,
   type AdminUserData,
   type AdminPresence
@@ -79,7 +80,7 @@ function administratorData(
     id: user._id.toHexString(),
     email: user.normalizedEmail,
     displayName: account?.displayName ?? fallbackDisplayName(user.normalizedEmail),
-    accessLevel: account?.accessLevel ?? bootstrap?.accessLevel ?? 'standard_admin',
+    accessLevel: bootstrap?.accessLevel ?? account?.accessLevel ?? 'standard_admin',
     status,
     version: user.version ?? 0,
     createdAt: user.createdAt.toISOString(),
@@ -204,16 +205,32 @@ export function createMongooseAdministratorRepository(
   dependencies: AdministratorRepositoryDependencies
 ): AdministratorRepository {
   const { connection, identityModels, adminModels, auditWriter } = dependencies;
-  // All removals/demotions write the singleton bootstrap record first. Transaction
-  // retries then see the other decision, preventing concurrent last-admin loss.
-  async function lockStaff(session: ClientSession): Promise<boolean> {
-    const result = await adminModels.AdminBootstrap.updateOne({}, { $inc: { version: 1 } }, { session });
-    return result.matchedCount === 1;
+  // Serialize staff writes involving the owner and read the immutable identity
+  // from the same transaction. The editable access level does not confer authority.
+  async function lockStaff(session: ClientSession): Promise<Types.ObjectId | undefined> {
+    const bootstrap = await adminModels.AdminBootstrap.findOneAndUpdate(
+      { bootstrapKey: FIRST_SUPER_ADMIN_BOOTSTRAP_KEY, accessLevel: 'super_admin' },
+      { $inc: { version: 1 } },
+      { projection: { userId: 1 }, session }
+    ).lean<Pick<AdminBootstrapRecord, 'userId'> | null>();
+    if (bootstrap) return bootstrap.userId;
+    const legacy = await adminModels.AdminBootstrap.findOneAndUpdate(
+      { accessLevel: 'super_admin' },
+      { $inc: { version: 1 } },
+      { projection: { userId: 1 }, sort: { _id: 1 }, session }
+    ).lean<Pick<AdminBootstrapRecord, 'userId'> | null>();
+    return legacy?.userId;
   }
-  async function protectSuperAdmin(before: AdminUserData, locked: boolean, session: ClientSession): Promise<void> {
-    if (before.accessLevel !== 'super_admin' || before.status !== 'active') return;
-    const values = await readAdministrators(dependencies, session);
-    if (!locked || values.filter(value => value.status === 'active' && value.accessLevel === 'super_admin').length <= 1) {
+  async function hasBootstrapAuthority(bootstrapId: Types.ObjectId | undefined, userId: Types.ObjectId, session: ClientSession): Promise<boolean> {
+    // RBAC also recognizes historical authority records without the singleton key.
+    return Boolean(bootstrapId?.equals(userId) || await adminModels.AdminBootstrap.exists({ userId, accessLevel: 'super_admin' }).session(session));
+  }
+  async function protectBootstrapTarget(bootstrapId: Types.ObjectId | undefined, actorId: string, targetId: Types.ObjectId, before: AdminUserData, removesAuthority: boolean, session: ClientSession): Promise<void> {
+    if (await hasBootstrapAuthority(bootstrapId, targetId, session)) {
+      if (!targetId.equals(actorId)) throw new AdministratorServiceError('ADMINISTRATOR_FORBIDDEN');
+      if (removesAuthority) throw new AdministratorServiceError('ADMINISTRATOR_LAST_SUPER_ADMIN');
+    }
+    if (!bootstrapId && removesAuthority && before.accessLevel === 'super_admin' && before.status === 'active') {
       throw new AdministratorServiceError('ADMINISTRATOR_LAST_SUPER_ADMIN');
     }
   }
@@ -232,11 +249,11 @@ export function createMongooseAdministratorRepository(
       if (!userId) return { kind: 'not_found' };
       if (input.id === input.actorId) throw new AdministratorServiceError('ADMINISTRATOR_SELF_LOCKOUT');
       return connection.transaction(async session => {
-        const locked = await lockStaff(session);
+        const bootstrapId = await lockStaff(session);
         const before = await readAdministrator(dependencies, input.id, session);
         if (!before) return { kind: 'not_found' as const };
         if (before.version !== input.expectedVersion) return { kind: 'version_conflict' as const };
-        await protectSuperAdmin(before, locked, session);
+        await protectBootstrapTarget(bootstrapId, input.actorId, userId, before, true, session);
         const stamp = new Date(input.now);
         const changed = await identityModels.User.updateOne(
           { _id: userId, roleType: 'admin', deletedAt: null, version: input.expectedVersion },
@@ -306,6 +323,12 @@ export function createMongooseAdministratorRepository(
     async create(input): Promise<AdministratorWriteResult> {
       try {
         return await connection.transaction(async (session) => {
+          if (input.data.accessLevel === 'super_admin') {
+            const actorId = objectId(input.actorId);
+            if (!actorId || !await hasBootstrapAuthority(await lockStaff(session), actorId, session)) {
+              throw new AdministratorServiceError('ADMINISTRATOR_FORBIDDEN');
+            }
+          }
           const existing = await identityModels.User.exists({ normalizedEmail: input.data.email }).session(session);
           if (existing) return { kind: 'email_conflict' as const };
           const now = new Date(input.now);
@@ -361,11 +384,19 @@ export function createMongooseAdministratorRepository(
       if (!userId) return { kind: 'not_found' };
       try {
         return await connection.transaction(async (session) => {
-          const locked = await lockStaff(session);
+          const bootstrapId = await lockStaff(session);
           const before = await readAdministrator(dependencies, input.id, session);
           if (!before) return { kind: 'not_found' as const };
+          const changesAccessLevel = input.patch.accessLevel !== undefined && input.patch.accessLevel !== before.accessLevel;
+          const removesAuthority = input.patch.status === 'disabled' || (changesAccessLevel && input.patch.accessLevel === 'standard_admin');
+          await protectBootstrapTarget(bootstrapId, input.actorId, userId, before, removesAuthority, session);
+          if (changesAccessLevel && input.patch.accessLevel === 'super_admin') {
+            const actorId = objectId(input.actorId);
+            if (!actorId || !await hasBootstrapAuthority(bootstrapId, actorId, session)) {
+              throw new AdministratorServiceError('ADMINISTRATOR_FORBIDDEN');
+            }
+          }
           if (input.id === input.actorId && (input.patch.roleIds || input.patch.status === 'disabled' || (input.patch.accessLevel && input.patch.accessLevel !== before.accessLevel))) throw new AdministratorServiceError('ADMINISTRATOR_SELF_LOCKOUT');
-          if (input.patch.status === 'disabled' || (input.patch.accessLevel && input.patch.accessLevel !== 'super_admin')) await protectSuperAdmin(before, locked, session);
           if (input.patch.email) {
             const duplicate = await identityModels.User.exists({
               _id: { $ne: userId },

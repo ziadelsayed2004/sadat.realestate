@@ -48,6 +48,9 @@ test('image previews preserve aspect ratio, reuse derived bytes, revalidate and 
     const publicPreview = await fetch(`${base}${publicPath}?width=320`);
     assert.deepEqual(Buffer.from(await publicPreview.arrayBuffer()), bytes);
     assert.equal(opened, 1);
+    const thumbnail = await fetch(`${base}${publicPath}?width=160`);
+    assert.equal(thumbnail.status, 200);
+    assert.equal((await sharp(Buffer.from(await thumbnail.arrayBuffer())).metadata()).width, 160);
     const otherSize = await request(base, 'GET', `${admin}?width=960`, 'admin');
     assert.notEqual(otherSize.headers.get('etag'), previewEtag);
     assert.equal((await sharp(Buffer.from(await otherSize.arrayBuffer())).metadata()).width, 960);

@@ -516,6 +516,7 @@ export async function render(url: string, options: ServerRenderOptions = {}): Pr
     ...(articleDetailsInitialState === undefined ? {} : { articleDetailsInitialState }),
     ...(relatedArticles === undefined ? {} : { relatedArticles }),
     ...(communityData === undefined ? {} : { communityData }),
+    ...(communityInitialState === undefined ? {} : { communityInitialState }),
     ...(aboutData === undefined ? {} : { aboutData }),
     ...(aboutInitialState === undefined ? {} : { aboutInitialState }),
     ...(teamData === undefined ? {} : { teamData }),

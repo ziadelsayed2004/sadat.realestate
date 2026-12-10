@@ -39,10 +39,11 @@ export const SECURITY_ASSURANCE_FINDINGS: readonly SecurityAssuranceFinding[] = 
     ownerAction: 'Run isolated non-production transaction and concurrency suites before production approval'
   },
   {
-    id: 'api7-ssrf', domain: 'owasp_api', category: 'api7_ssrf', status: 'not_applicable',
-    title: 'The current API does not fetch caller-controlled URLs or expose a URL proxy',
-    evidence: ['apps/api/src/modules/security/middleware.ts', 'apps/api/src/modules/uploads/environment.ts'],
-    ownerAction: 'Re-open SSRF review before adding callback, URL-import, map, or provider-fetch features'
+    id: 'api7-ssrf', domain: 'owasp_api', category: 'api7_ssrf', status: 'partial',
+    title: 'The map resolver validates provider URLs and redirect targets, and the web proxy uses its configured API origin',
+    evidence: ['apps/api/src/modules/properties/map-coordinates.ts', 'packages/contracts/src/properties/map-url.ts', 'apps/web/server.mjs'],
+    gap: 'Applied deployment egress policy and provider behavior require verification',
+    ownerAction: 'Verify egress policy and cover accepted redirects with isolated provider fixtures'
   },
   {
     id: 'api8-misconfiguration', domain: 'owasp_api', category: 'api8_misconfiguration', status: 'implemented',

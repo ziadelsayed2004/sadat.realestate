@@ -38,13 +38,13 @@ export function createMongoosePropertyMediaRepository(connection: Connection, mo
   async function tx<T>(run: (session: ClientSession) => Promise<T>): Promise<T> { const session = await connection.startSession(); try { return await session.withTransaction(() => run(session)); } finally { await session.endSession(); } }
   // Serialize media writes with starting/submitting an edit without changing the
   // editor's field version. A submit cannot silently omit a concurrent upload.
-  async function lockProperty(propertyId: string, session: ClientSession, upload?: Pick<MediaCreateInput, 'providerId' | 'metadata'>): Promise<boolean> {
+  async function lockProperty(propertyId: string, session: ClientSession, mutation?: Pick<MediaCreateInput, 'providerId' | 'metadata'>): Promise<boolean> {
     const filter = {
       _id: new Types.ObjectId(propertyId),
       ...(!draftOnly ? { $nor: [{ status: 'published', active: true, hasEditDraft: true }] } : {}),
-      ...(upload ? {
-        providerId: new Types.ObjectId(upload.providerId),
-        ...(upload.metadata.actorType === 'admin' ? { status: { $ne: 'archived' } } : { status: { $in: ['draft', 'needs_changes'] }, active: true })
+      ...(mutation ? {
+        providerId: new Types.ObjectId(mutation.providerId),
+        ...(mutation.metadata.actorType === 'admin' ? { status: { $ne: 'archived' } } : { status: { $in: ['draft', 'needs_changes'] }, active: true })
       } : {})
     };
     const result = await connection.collection(draftOnly ? 'property_edit_drafts' : 'properties').updateOne(filter, { $set: { mediaRevision: randomUUID() } }, { session });
@@ -165,7 +165,7 @@ export function createMongoosePropertyMediaRepository(connection: Connection, mo
       if (drafts && await editing(input.propertyId)) return drafts.update(input);
       const changes = Object.fromEntries(Object.entries(input.changes).filter(([key]) => key !== 'version' && key !== 'reason'));
       return tx(async session => {
-        if (!await lockProperty(input.propertyId, session)) return { kind: 'version_conflict' as const };
+        if (!await lockProperty(input.propertyId, session, input)) return { kind: 'version_conflict' as const };
         const eligible = await models.PropertyMedia.exists({ _id: input.mediaId, propertyId: input.propertyId, providerId: input.providerId, version: input.expectedVersion, active: true, processingState: 'ready' }).session(session);
         if (!eligible) return { kind: 'version_conflict' as const };
         if (changes.isCover === true) await models.PropertyMedia.updateMany({ propertyId: input.propertyId, active: true }, { $set: { isCover: false } }, { session });
@@ -177,7 +177,7 @@ export function createMongoosePropertyMediaRepository(connection: Connection, mo
     async reorder(input) {
       if (drafts && await editing(input.propertyId)) return drafts.reorder(input);
       return tx(async session => {
-        if (!await lockProperty(input.propertyId, session)) return [{ kind: 'version_conflict' as const }];
+        if (!await lockProperty(input.propertyId, session, input)) return [{ kind: 'version_conflict' as const }];
         const property = await connection.collection(draftOnly ? 'property_edit_drafts' : 'properties').findOne({ _id: new Types.ObjectId(input.propertyId), version: input.expectedVersion }, { session, projection: { _id: 1 } });
         if (!property) return [{ kind: 'version_conflict' as const }];
         const ids = input.changes.items.map(item => new Types.ObjectId(item.mediaId));
@@ -198,7 +198,7 @@ export function createMongoosePropertyMediaRepository(connection: Connection, mo
     async markDeleted(input) {
       if (drafts && await editing(input.propertyId)) return drafts.markDeleted(input);
       return tx(async session => {
-        if (!await lockProperty(input.propertyId, session)) return { kind: 'version_conflict' as const };
+        if (!await lockProperty(input.propertyId, session, input)) return { kind: 'version_conflict' as const };
         const media = await deleteMedia(input, session);
         if (!media) return { kind: 'not_found' as const };
         await syncCover(input.propertyId, session);

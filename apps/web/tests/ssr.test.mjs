@@ -365,6 +365,19 @@ test('SSR renders the public community projection and create guard without priva
   assert.deepEqual(result.communityData?.items.map(item => item.id), ['aaaaaaaaaaaaaaaaaaaaaaaa']);
 });
 
+test('SSR and client bootstrap agree on community retry while the API is unavailable', async () => {
+  const api = createServer((_request, response) => {
+    response.writeHead(429, { 'Retry-After': '60' }).end();
+  });
+  await new Promise(resolve => api.listen(0, '127.0.0.1', resolve));
+  try {
+    const result = await render('/community?lang=en&create=1', { apiOrigin: `http://127.0.0.1:${api.address().port}` });
+    assert.equal(result.communityInitialState, 'retry');
+    assert.match(result.html, /class="public-community__state" data-state="retry"/);
+    assert.match(result.html, /Sign-in required/);
+  } finally { await new Promise(resolve => api.close(resolve)); }
+});
+
 test('SSR renders the public About projection and safe bootstrap', async () => {
   const result = await render('/about?lang=en', { aboutData });
   assert.equal(result.statusCode, 200);

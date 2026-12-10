@@ -296,11 +296,11 @@ function renderDocument(template, result, cspNonce) {
     : template.replace(inlineScriptPattern, `<script${inlineNonceAttribute(cspNonce)}`);
   const templateWithoutDefaultDescription = templateWithNonce.replace(/\s*<meta\s+name="description"[^>]*\/?>/i, '');
   return templateWithoutDefaultDescription
-    .replace(/<html\b[^>]*>/i, metadata)
-    .replace(/<title>[\s\S]*?<\/title>/i, title)
-    .replace('</head>', seoMetadata + '</head>')
-    .replace('<!--ssr-outlet-->', result.html)
-    .replace('</body>', priceBootstrap + homepageBootstrap + propertyListBootstrap + propertyDetailsBootstrap + propertyComparisonBootstrap + developerListBootstrap + developerProfileBootstrap + articleListBootstrap + articleDetailsBootstrap + communityBootstrap + aboutBootstrap + teamBootstrap + '</body>');
+    .replace(/<html\b[^>]*>/i, () => metadata)
+    .replace(/<title>[\s\S]*?<\/title>/i, () => title)
+    .replace('</head>', () => seoMetadata + '</head>')
+    .replace('<!--ssr-outlet-->', () => result.html)
+    .replace('</body>', () => priceBootstrap + homepageBootstrap + propertyListBootstrap + propertyDetailsBootstrap + propertyComparisonBootstrap + developerListBootstrap + developerProfileBootstrap + articleListBootstrap + articleDetailsBootstrap + communityBootstrap + aboutBootstrap + teamBootstrap + '</body>');
 }
 
 function sendCrawlerDocument(request, response, body, contentType) {
@@ -386,16 +386,31 @@ function serveHealth(request, response) {
 
 async function proxyApiRequest(request, response) {
   const requestUrl = request.url ?? '/';
-  const pathname = new URL(requestUrl, 'http://sadat.local').pathname;
-  if (!pathname.startsWith('/api/')) return false;
+  const parserOrigin = 'http://sadat.local';
+  let incoming;
+  try {
+    incoming = new URL(requestUrl, parserOrigin);
+  } catch {
+    response.statusCode = 400;
+    response.end();
+    return true;
+  }
+  if (!incoming.pathname.startsWith('/api/')) return false;
   response.setHeader('Cache-Control', 'no-store');
+  if (!requestUrl.startsWith('/') || incoming.origin !== parserOrigin) {
+    response.statusCode = 400;
+    response.end();
+    return true;
+  }
   const apiOrigin = normalizePublicOrigin(process.env.WEB_API_ORIGIN);
   if (apiOrigin === undefined) {
     response.statusCode = 503;
     response.end();
     return true;
   }
-  const target = new URL(requestUrl, `${apiOrigin}/`);
+  const target = new URL(apiOrigin);
+  target.pathname = incoming.pathname;
+  target.search = incoming.search;
   const headers = new globalThis.Headers();
   for (const [name, value] of Object.entries(request.headers)) {
     if (value === undefined || name.toLowerCase() === 'host') continue;
@@ -407,6 +422,7 @@ async function proxyApiRequest(request, response) {
     const upstream = await fetch(target, {
       method,
       headers,
+      redirect: 'manual',
       // Explicit validation avoids fetch's default conditional-header handling
       // adding "no-cache" and defeating the browser's If-None-Match request.
       cache: 'no-cache',

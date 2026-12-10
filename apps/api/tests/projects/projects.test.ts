@@ -155,6 +155,26 @@ test('administrators open and edit published projects without republishing and p
   await assert.rejects(service.adminUpdate(admin, id, { ...input, version: 4 }, context), error => error.code === 'PROJECT_TRANSITION_INVALID');
 });
 
+test('reserves explicit project organization changes for authorized administrators', async () => {
+  const { service, rows } = fixture();
+  const original = record({ organizationId: other });
+  rows.set(id, original);
+  const context = { requestId: 'project-organization-policy', traceId: 'a'.repeat(32) };
+  const create = { name: { en: 'Owner project' }, reason: 'Create project draft' };
+  const edit = { version: original.version, reason: 'Update project details' };
+
+  await assert.rejects(service.create(claims(), { ...create, organizationId: other }, context), { code: 'PROJECT_FORBIDDEN' });
+  assert.equal(rows.size, 1);
+  await assert.rejects(service.update(claims(), id, { ...edit, organizationId: provider }, context), { code: 'PROJECT_FORBIDDEN' });
+  await assert.rejects(service.update(claims(), id, { ...edit, organizationId: null }, context), { code: 'PROJECT_FORBIDDEN' });
+  assert.deepEqual(rows.get(id), original);
+
+  const updated = await service.update(claims(), id, { ...edit, name: { en: 'Edited project' } }, context);
+  assert.equal(updated.organizationId, other);
+  const reassigned = await service.adminUpdate(admin, id, { ...edit, version: updated.version, organizationId: provider }, context);
+  assert.equal(reassigned.organizationId, provider);
+});
+
 function record(overrides: Partial<StoredProject> = {}): StoredProject {
   return { id, providerId: provider, name: { en: 'Project' }, slug: 'project', status: 'draft', version: 0, createdAt: now, updatedAt: now, ...overrides };
 }

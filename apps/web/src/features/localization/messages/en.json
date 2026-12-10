@@ -2114,12 +2114,12 @@
       "platform": "Review the saved platform name and office details, edit the fields you need, then save your changes.",
       "contact": "Contact numbers, map and social links used by visitors.",
       "social": "Links to the platform’s social media pages.",
-      "properties": "Property review, publication, image limits and contact visibility choices.",
+      "properties": "Property review, publication, expiry, image count, formats and size.",
       "requests": "Review the customer request settings available to your account.",
       "advertising": "Advertising placements, image sizes, quote validity and payment proof methods.",
       "seo": "The site title and description in search results, canonical address and indexing settings.",
-      "privacy-security": "Customer data, document privacy and administrator account security settings.",
-      "display": "Language, page direction, result count, population counter and community post settings."
+      "privacy-security": "Administrator session duration and additional verification. Customer data, internal notes and private documents remain permission protected; legacy values do not make them public.",
+      "display": "Population visibility, community word checks, daily posting limits and review follow-up period."
     },
     "fields": {
       "platform_name": "Platform name",
@@ -4151,14 +4151,14 @@
     "bathrooms": "Bathrooms",
     "floor": "Floor",
     "deliveryStatus": "Delivery status",
+    "finishingStatus": "Finish status",
     "location": "Location",
     "developerCompany": "Real-estate developer",
     "brokerageOffice": "Brokerage office",
     "individualBroker": "Property owner",
     "sqm": "sqm",
     "footerDescription": "Safe comparison of published property data from approved sources.",
-    "footerLinks": "Platform links",
-    "finishingStatus": "Finish status"
+    "footerLinks": "Platform links"
   },
   "public/copy#getPublicHomepageCopy": {
     "brand": "Sadat Real Estate",
@@ -4247,6 +4247,8 @@
     "imageUnavailable": "Image unavailable",
     "mediaUnavailable": "No public media is available for this property yet.",
     "videoUnavailable": "Unable to play this video. Try another browser or contact us about the property.",
+    "previousMedia": "Previous media",
+    "nextMedia": "Next media",
     "openImage": "Open full image",
     "sourceTitle": "Property source",
     "publishedSource": "Approved published source",

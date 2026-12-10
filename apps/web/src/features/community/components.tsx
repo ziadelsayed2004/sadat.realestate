@@ -188,7 +188,7 @@ function PostCard({
         <p className="public-community__card-date">{formatDate(post.createdAt, locale)}</p>
         <h2>{post.title}</h2>
         <p className="public-community__card-text">{post.body}</p>
-        {presentation.image === undefined ? null : <PublicMediaImage src={presentation.image} alt="" fallback={imageFallback} className="public-community__card-image" loading="lazy" />}
+        {presentation.image === undefined ? null : <div className="public-community__post-photo"><PublicMediaImage src={presentation.image} alt="" fallback={imageFallback} className="public-community__card-image" showLoading /></div>}
         <div className="public-community__card-footer">
           <button className="public-community__stat public-community__reaction" type="button" aria-label={`${copy.like} (${presentation.likes})`} aria-pressed={currentReaction === 'like'} disabled={reacting} onClick={() => onReact('like')}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Zm0 0 4-7a2 2 0 0 1 2 2v3h5.2a2 2 0 0 1 1.96 2.4l-1.6 8A2 2 0 0 1 16.6 20H7" /></svg>

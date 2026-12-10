@@ -24,6 +24,7 @@ export default defineConfig(({ isSsrBuild }) => ({
       chunkSizeWarningLimit: 650,
       rollupOptions: {
         output: {
+          onlyExplicitManualChunks: true,
           manualChunks(id: string) {
             const normalizedId = id.replaceAll('\\\\', '/');
             if (normalizedId.includes('/node_modules/react/') || normalizedId.includes('/node_modules/react-dom/')) return 'vendor-react';
@@ -31,6 +32,10 @@ export default defineConfig(({ isSsrBuild }) => ({
             if (normalizedId.includes('/src/features/contracts/')) return 'api-client';
             if (normalizedId.includes('/node_modules/zod/')) return 'vendor-validation';
             if (normalizedId.includes('/src/features/localization/copy-catalog') || normalizedId.includes('/src/features/localization/messages/')) return 'locale-copy';
+            if ([
+              '/provider/image-fit-field.', '/provider/project-image.', '/provider_property/data.',
+              '/admin_accounts/company-editor.', '/admin_ads/placement-guide.', '/admin_commissions/rent-field.'
+            ].some(shared => normalizedId.includes(`/src/features${shared}`))) return 'feature-dashboard-shared';
             if (normalizedId.includes('/src/features/admin_home')) return 'feature-admin-home';
             if (normalizedId.includes('/src/features/admin_user_guide')) return 'feature-user-guide';
             if (normalizedId.includes('/src/features/admin_accounts/company-editor') || normalizedId.includes('/src/features/admin_properties/featured') || normalizedId.includes('/src/features/admin_rbac/delete-role') || normalizedId.includes('/src/features/admin_requests/staff-picker') || normalizedId.includes('/src/features/admin_ads/advertiser-link')) return 'feature-account-tools';
@@ -44,7 +49,7 @@ export default defineConfig(({ isSsrBuild }) => ({
             if (normalizedId.includes('/src/features/admin')) return 'feature-admin';
             if (normalizedId.includes('/src/features/admin_')) return 'feature-admin-operations';
             if (normalizedId.includes('/src/features/provider_property')) return 'feature-provider-property';
-            if (normalizedId.includes('/src/features/provider')) return 'feature-provider';
+            if (normalizedId.includes('/src/features/provider/')) return 'feature-provider';
             if (normalizedId.includes('/src/features/seeker')) return 'feature-seeker';
             if (normalizedId.includes('/src/features/public') || normalizedId.includes('/src/features/content') || normalizedId.includes('/src/features/community')) return 'feature-public';
             return undefined;

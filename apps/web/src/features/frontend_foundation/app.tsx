@@ -1,4 +1,3 @@
-import { AdminFeatured } from '../admin_featured/views.tsx';
 import { PublicPriceDisplay } from '../public/price-display.tsx';
 import { authCompletionHref } from '../auth/redirect.ts';
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -8,22 +7,6 @@ import { PublicCommunity, type CommunityAuthClient } from '../community/index.ts
 import { defaultPublicArticleListLoader, PublicAbout, PublicArticleDetails, PublicArticles, PublicTeam } from '../content/index.ts';
 import { AuthPage, type AuthFlowClient } from '../auth/pages.tsx';
 import { PublicAuthRoleContext, PublicDeveloperProfile, PublicDevelopers, PublicHomepage, PublicPropertyComparison, PublicPropertyDetails as PublicPropertyDetailsPage, PublicPropertyListing, type PublicDeveloperProfileInitialState, type PublicPropertyComparisonInitialState, type PublicPropertyDetailsInitialState } from '../public/index.ts';
-import { ProviderAdvertising, ProviderCommission, ProviderCustomerRequests, ProviderNotifications, ProviderOverview, ProviderProperties, ProviderProjects, ProviderSettings, ProviderViewings } from '../provider/index.ts';
-import { ProviderPropertyAdvancedWizard, ProviderPropertyCompletionWizard, ProviderPropertyStatePage, ProviderPropertyWizard, type ProviderPropertyAdvancedStep, type ProviderPropertyCompletionStep, type ProviderPropertyStateRoute } from '../provider_property/index.ts';
-import { SeekerNotifications, SeekerOverview, SeekerProfile, SeekerRequests, SeekerSaved, SeekerViewings } from '../seeker/index.ts';
-import { AdminNotificationsAudit, AdminOverview } from '../admin/index.ts';
-import { AdminAccountReports, AdminAccounts } from '../admin_accounts/index.ts';
-import { AdminMasterData } from '../admin_master_data/index.ts';
-import { AdminProjects } from '../admin_projects/index.ts';
-import { AdminProperties } from '../admin_properties/index.ts';
-import { AdminRequests } from '../admin_requests/index.ts';
-import { AdminCmsContent, AdminContent } from '../admin_content/index.ts';
-import { AdminCommunity } from '../admin_community/index.ts';
-import { AdminAds } from '../admin_ads/index.ts';
-import { AdminCommissions } from '../admin_commissions/index.ts';
-import { AdminHome } from '../admin_home/index.ts';
-import { AdminSettings } from '../admin_settings/index.ts';
-import { AdminRbac } from '../admin_rbac/index.ts';
 import type { AuthSnapshot } from '../auth/index.ts';
 import {
   ANONYMOUS_ROUTE_SESSION,
@@ -36,12 +19,24 @@ import {
   type RouteSession
 } from '../routing/index.ts';
 import { type DesignAssetCatalog } from '../design_system/index.ts';
-import { getFoundationCopy } from './locale.js';
+import { getFoundationCopy, type FoundationCopy } from './locale.js';
 import { SessionLoading } from './session-loading.tsx';
 import './styles.css';
 import './interactions.css';
 
 const AdminUserGuide = lazy(() => import('../admin_user_guide/views.tsx'));
+const AdminDashboard = lazy(() => import('./admin-dashboard-pages.tsx'));
+const ProviderDashboard = lazy(() => import('./provider-dashboard-pages.tsx'));
+const SeekerDashboard = lazy(() => import('./seeker-dashboard-pages.tsx'));
+
+export interface DashboardPageProps {
+  readonly url: string;
+  readonly locale: SupportedLocale;
+  readonly copy: FoundationCopy;
+  readonly session: RouteSession;
+  readonly authClient: CommunityAuthClient | undefined;
+  readonly authSnapshot: AuthSnapshot | undefined;
+}
 
 export interface AppProps {
   readonly priceRounding?: boolean | undefined;
@@ -167,81 +162,9 @@ export function App({
   const isAuthRoute = route.kind === 'matched' && (route.id === 'auth' || route.id === 'provider-application');
   const seekerUrl = new URL(url, 'http://sadat.local');
   const seekerPathname = seekerUrl.pathname.replace(/\/+$/u, '') || '/';
-  const isSeekerOverview = route.kind === 'matched' && route.id === 'seeker-dashboard' && seekerPathname === '/seeker';
-  const isSeekerRequests = route.kind === 'matched' && route.id === 'seeker-dashboard' && seekerPathname === '/seeker/requests';
-  const seekerRequestDetailMatch = route.kind === 'matched' && route.id === 'seeker-dashboard' ? seekerPathname.match(/^\/seeker\/requests\/([a-f0-9]{24})$/u) : null;
-  const isSeekerRequestDetails = seekerRequestDetailMatch !== null;
-  const isSeekerViewings = route.kind === 'matched' && route.id === 'seeker-dashboard' && seekerPathname === '/seeker/viewings';
-  const isSeekerSaved = route.kind === 'matched' && route.id === 'seeker-dashboard' && seekerPathname === '/seeker/saved';
-  const isSeekerNotifications = route.kind === 'matched' && route.id === 'seeker-dashboard' && seekerPathname === '/seeker/notifications';
-  const isSeekerProfile = route.kind === 'matched' && route.id === 'seeker-dashboard' && seekerPathname === '/seeker/profile';
-  const isSeekerSettings = route.kind === 'matched' && route.id === 'seeker-dashboard' && seekerPathname === '/seeker/settings';
-  const isProviderOverview = route.kind === 'matched' && route.id === 'provider-dashboard' && seekerPathname === '/provider';
-  const isProviderProperties = route.kind === 'matched' && route.id === 'provider-dashboard' && seekerPathname === '/provider/properties';
-  const isProviderProjects = route.kind === 'matched' && route.id === 'provider-dashboard' && seekerPathname === '/provider/projects';
-  const isProviderCustomerRequests = route.kind === 'matched' && route.id === 'provider-dashboard' && seekerPathname === '/provider/customer-requests';
-  const isProviderViewings = route.kind === 'matched' && route.id === 'provider-dashboard' && seekerPathname === '/provider/viewings';
-  const providerAdvertisingMatch = route.kind === 'matched' && route.id === 'provider-dashboard' ? seekerPathname.match(/^\/provider\/ads(?:\/([a-f0-9]{24}))?$/u) : null;
-  const isProviderAdvertising = providerAdvertisingMatch !== null;
-  const isProviderCommission = route.kind === 'matched' && route.id === 'provider-dashboard' && seekerPathname === '/provider/commission';
-  const isProviderNotifications = route.kind === 'matched' && route.id === 'provider-dashboard' && seekerPathname === '/provider/notifications';
-  const isProviderSettings = route.kind === 'matched' && route.id === 'provider-dashboard' && seekerPathname === '/provider/settings';
-  const isAdminRoute = route.kind === 'matched' && route.id === 'admin-dashboard';
-  const isAdminOverview = isAdminRoute && (seekerPathname === '/admin' || seekerPathname === '/admin/overview');
-  const isAdminUserGuide = route.kind === 'matched' && ['/admin/user-guide', '/seeker/user-guide', '/provider/user-guide'].includes(seekerPathname);
-  const isAdminUsers = isAdminRoute && seekerPathname === '/admin/users';
-  const isAdminSeekers = isAdminRoute && seekerPathname === '/admin/property-seekers';
-  const isAdminProviders = isAdminRoute && seekerPathname === '/admin/providers';
-  const isAdminVerification = isAdminRoute && seekerPathname === '/admin/verification';
-  const isAdminContent = isAdminRoute && ['/admin/articles', '/admin/article-categories', '/admin/content', '/admin/content/articles'].includes(seekerPathname);
-  const isAdminCmsContent = isAdminRoute && ['/admin/content/about', '/admin/content/team', '/admin/content/population-counter'].includes(seekerPathname);
-  const isAdminCommunity = isAdminRoute && seekerPathname === '/admin/community';
-  const isAdminCommunityComments = isAdminRoute && seekerPathname === '/admin/community/comments';
-  const isAdminCommunityModeration = isAdminRoute && seekerPathname === '/admin/community/moderation';
-  const isAdminAccountReports = isAdminRoute && seekerPathname === '/admin/account-reports';
-  const isAdminAccountRestrictions = isAdminRoute && seekerPathname === '/admin/account-restrictions';
-  const isAdminPropertyCategories = isAdminRoute && seekerPathname === '/admin/property-categories';
-  const isAdminLocations = isAdminRoute && seekerPathname === '/admin/locations';
-  const isAdminFeatures = isAdminRoute && seekerPathname === '/admin/features';
-  const isAdminProjects = isAdminRoute && seekerPathname === '/admin/projects';
-  const isAdminProjectReview = isAdminRoute && seekerPathname === '/admin/projects/review';
-  const isAdminProperties = isAdminRoute && seekerPathname === '/admin/properties';
-  const isAdminPropertyReview = isAdminRoute && seekerPathname === '/admin/properties/review';
-  const isAdminPropertyDuplicates = isAdminRoute && seekerPathname === '/admin/properties/possible-duplicates';
-  const isAdminPropertyReports = isAdminRoute && seekerPathname === '/admin/property-reports';
-  const isAdminRequests = isAdminRoute && ['/admin/requests', '/admin/customer-requests', '/admin/overdue-requests', '/admin/contact-requests', '/admin/viewing-requests', '/admin/search-requests', '/admin/request-issues'].includes(seekerPathname);
-  const isAdminAds = isAdminRoute && (seekerPathname === '/admin/advertising' || seekerPathname.startsWith('/admin/ads'));
-  const isAdminCommissions = isAdminRoute && (seekerPathname === '/admin/commissions' || seekerPathname.startsWith('/admin/commissions/'));
-  const isAdminHome = isAdminRoute && ['/admin/banners', '/admin/banners/new', '/admin/content/tips', '/admin/content/homepage'].includes(seekerPathname);
-  const isAdminSettings = isAdminRoute && ['/admin/settings', '/admin/settings/platform', '/admin/settings/contact', '/admin/settings/social', '/admin/settings/properties', '/admin/settings/requests', '/admin/settings/advertising', '/admin/settings/seo', '/admin/settings/privacy-security', '/admin/settings/display'].includes(seekerPathname);
-  const isAdminNotifications = isAdminRoute && seekerPathname === '/admin/notifications';
-  const adminAuditDetailMatch = isAdminRoute ? seekerPathname.match(/^\/admin\/audit-logs\/([a-f0-9]{24})$/u) : null;
-  const isAdminAudit = isAdminRoute && (seekerPathname === '/admin/audit-logs' || adminAuditDetailMatch !== null);
-  const isAdminRbacUsers = isAdminRoute && (seekerPathname === '/admin/admin-users' || seekerPathname === '/admin/admin-users/new' || /^\/admin\/admin-users\/[a-f0-9]{24}$/u.test(seekerPathname));
-  const isAdminRbacRoles = isAdminRoute && (seekerPathname === '/admin/roles' || /^\/admin\/roles\/[a-f0-9]{24}$/u.test(seekerPathname));
-  const isAdminRbac = isAdminRbacUsers || isAdminRbacRoles;
-  const adminUserDetailMatch = isAdminRoute ? seekerPathname.match(/^\/admin\/users\/([a-f0-9]{24})$/u) : null;
-  const adminProviderDetailMatch = isAdminRoute ? seekerPathname.match(/^\/admin\/providers\/([a-f0-9]{24})$/u) : null;
-  const isAdminUserDetail = adminUserDetailMatch !== null;
-  const isAdminProviderDetail = adminProviderDetailMatch !== null;
-  const providerPropertyBasicMatch = route.kind === 'matched' && route.id === 'provider-dashboard' ? seekerPathname.match(/^\/provider\/properties\/(?:new\/basic|([a-f0-9]{24})\/basic)$/u) : null;
-  const providerPropertyLocationMatch = route.kind === 'matched' && route.id === 'provider-dashboard' ? seekerPathname.match(/^\/provider\/properties\/([a-f0-9]{24})\/location$/u) : null;
-  const providerPropertyAdvancedMatch = route.kind === 'matched' && route.id === 'provider-dashboard' ? seekerPathname.match(/^\/provider\/properties\/([a-f0-9]{24})\/(details|price-payment|features(?:-services)?)$/u) : null;
-  const providerPropertyCompletionMatch = route.kind === 'matched' && route.id === 'provider-dashboard' ? seekerPathname.match(/^\/provider\/properties\/([a-f0-9]{24})\/(media|contact|review)$/u) : null;
-  const providerPropertyStateMatch = route.kind === 'matched' && route.id === 'provider-dashboard' ? seekerPathname.match(/^\/provider\/properties\/([a-f0-9]{24})(?:\/(submitted|rejected|published))?$/u) : null;
-  const isProviderPropertyState = providerPropertyStateMatch !== null;
-  const isProviderPropertyWizard = providerPropertyBasicMatch !== null || providerPropertyLocationMatch !== null || providerPropertyAdvancedMatch !== null || providerPropertyCompletionMatch !== null || isProviderPropertyState;
-  const providerPropertyWizardStep = providerPropertyLocationMatch === null ? 'basic' as const : 'location' as const;
-  const providerPropertyAdvancedStep = providerPropertyAdvancedMatch?.[2] === 'features' ? 'features-services' : providerPropertyAdvancedMatch?.[2] as ProviderPropertyAdvancedStep | undefined;
-  const providerPropertyCompletionStep = providerPropertyCompletionMatch?.[2] as ProviderPropertyCompletionStep | undefined;
-  const providerPropertyStateRoute = providerPropertyStateMatch ? (providerPropertyStateMatch[2] ?? 'published') as ProviderPropertyStateRoute : undefined;
-  const providerPropertyWizardId = providerPropertyStateMatch?.[1] ?? providerPropertyCompletionMatch?.[1] ?? providerPropertyAdvancedMatch?.[1] ?? providerPropertyLocationMatch?.[1] ?? providerPropertyBasicMatch?.[1];
-  const seekerProfileQueryTab = seekerUrl.searchParams.get('tab');
-  const seekerProfileTab = seekerProfileQueryTab === 'personal' || seekerProfileQueryTab === 'profile' ? 'profile' : 'preferences';
-  const providerSettingsTab = seekerUrl.searchParams.get('tab') === 'contact' ? 'contact' : seekerUrl.searchParams.get('tab') === 'security' ? 'security' : 'account';
-  const providerAwaitingActivation = route.kind === 'matched' && route.id === 'provider-dashboard'
-    && authSnapshot?.status === 'authenticated' && authSnapshot.user?.roleType === 'provider'
-    && authSnapshot.user.status !== 'verified' && !isProviderSettings && !isProviderNotifications && !isAdminUserGuide;
+  const isAdminUserGuide = ['/admin/user-guide', '/seeker/user-guide', '/provider/user-guide'].includes(seekerPathname);
+  const providerAdvertisingId = seekerPathname.match(/^\/provider\/ads\/([a-f0-9]{24})$/u)?.[1];
+  const Dashboard = route.surface === 'admin' ? AdminDashboard : route.surface === 'provider' ? ProviderDashboard : route.surface === 'seeker' ? SeekerDashboard : undefined;
 
   const content = guard.allowed ? (
     isPublicHomepage ? (
@@ -276,101 +199,17 @@ export function App({
           window.location.assign(authCompletionHref(url, snapshot.user?.roleType, locale));
         }}
       />
-    ) : isProviderOverview || providerAwaitingActivation ? (
-      <ProviderOverview locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isProviderProperties ? (
-      <ProviderProperties locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isProviderProjects ? (
-      <ProviderProjects locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isProviderCustomerRequests ? (
-      <ProviderCustomerRequests locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isProviderViewings ? (
-      <ProviderViewings locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isProviderAdvertising ? (
-      <ProviderAdvertising locale={locale} session={effectiveSession} authClient={authClient} requestId={providerAdvertisingMatch?.[1]} />
-    ) : isProviderCommission ? (
-      <ProviderCommission locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isProviderNotifications ? (
-      <ProviderNotifications locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isProviderSettings ? (
-      <ProviderSettings locale={locale} session={effectiveSession} authClient={authClient} tab={providerSettingsTab} />
-    ) : isProviderPropertyState && providerPropertyStateRoute !== undefined ? (
-      <ProviderPropertyStatePage locale={locale} session={effectiveSession} authClient={authClient} route={providerPropertyStateRoute} propertyId={providerPropertyWizardId!} />
-    ) : isProviderPropertyWizard ? (
-      providerPropertyCompletionStep !== undefined
-        ? <ProviderPropertyCompletionWizard locale={locale} session={effectiveSession} authClient={authClient} step={providerPropertyCompletionStep} propertyId={providerPropertyWizardId!} />
-        : providerPropertyAdvancedStep !== undefined
-        ? <ProviderPropertyAdvancedWizard locale={locale} session={effectiveSession} authClient={authClient} step={providerPropertyAdvancedStep} propertyId={providerPropertyWizardId!} />
-        : <ProviderPropertyWizard initialProjectId={seekerUrl.searchParams.get('projectId') ?? undefined} locale={locale} session={effectiveSession} authClient={authClient} step={providerPropertyWizardStep} propertyId={providerPropertyWizardId} />
-    ) : isSeekerOverview ? (
-      <SeekerOverview locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isSeekerRequests || isSeekerRequestDetails ? (
-      <SeekerRequests locale={locale} session={effectiveSession} authClient={authClient} requestId={seekerRequestDetailMatch?.[1]} />
-    ) : isSeekerViewings ? (
-      <SeekerViewings locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isSeekerSaved ? (
-      <SeekerSaved locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isSeekerNotifications ? (
-      <SeekerNotifications locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isSeekerProfile ? (
-      <SeekerProfile locale={locale} session={effectiveSession} authClient={authClient} tab={seekerProfileTab} />
-    ) : isSeekerSettings ? (
-      <SeekerProfile locale={locale} session={effectiveSession} authClient={authClient} tab="settings" />
     ) : isAdminUserGuide ? (
       <Suspense fallback={<p role="status">{locale === 'ar' ? 'جارٍ تحميل دليل الاستخدام…' : 'Loading the user guide…'}</p>}><AdminUserGuide locale={locale} session={effectiveSession} authClient={authClient} /></Suspense>
-    ) : isAdminOverview ? (
-      <AdminOverview locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isAdminAccountReports ? (
-      <AdminAccountReports locale={locale} session={effectiveSession} authClient={authClient} view="reports" reportId={seekerUrl.searchParams.get('reportId') ?? undefined} />
-    ) : isAdminAccountRestrictions ? (
-      <AdminAccountReports locale={locale} session={effectiveSession} authClient={authClient} view="restrictions" accountId={seekerUrl.searchParams.get('accountId') ?? undefined} />
-    ) : isAdminPropertyCategories || isAdminLocations || isAdminFeatures ? (
-      <AdminMasterData locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isAdminProjects || isAdminProjectReview ? (
-      <AdminProjects locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isAdminAds && seekerPathname === '/admin/ads/featured' ? (
-      <AdminFeatured locale={locale} session={effectiveSession} authClient={authClient} url={url} />
-    ) : isAdminAds ? (
-      <AdminAds locale={locale} session={effectiveSession} authClient={authClient} url={url} />
-    ) : isAdminHome ? (
-      <AdminHome key={seekerPathname} locale={locale} session={effectiveSession} authClient={authClient} url={url} />
-    ) : isAdminSettings ? (
-      <AdminSettings key={seekerPathname} path={seekerPathname} locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isAdminNotifications || isAdminAudit ? (
-      <AdminNotificationsAudit key={seekerPathname} url={url} locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isAdminRbac ? (
-      <AdminRbac key={seekerPathname} url={url} locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isAdminCommissions ? (
-      <AdminCommissions locale={locale} session={effectiveSession} authClient={authClient} url={url} />
-    ) : isAdminRequests ? (
-      <AdminRequests locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isAdminProperties ? (
-      <AdminProperties locale={locale} session={effectiveSession} authClient={authClient} url={url} view="list" />
-    ) : isAdminPropertyReview ? (
-      <AdminProperties locale={locale} session={effectiveSession} authClient={authClient} url={url} view="review" />
-    ) : isAdminPropertyDuplicates ? (
-      <AdminProperties locale={locale} session={effectiveSession} authClient={authClient} url={url} view="duplicates" />
-    ) : isAdminPropertyReports ? (
-      <AdminProperties locale={locale} session={effectiveSession} authClient={authClient} url={url} view="reports" />
-    ) : isAdminUsers || isAdminUserDetail ? (
-      <AdminAccounts locale={locale} session={effectiveSession} authClient={authClient} view="users" detailId={adminUserDetailMatch?.[1]} />
-    ) : isAdminSeekers ? (
-      <AdminAccounts locale={locale} session={effectiveSession} authClient={authClient} view="seekers" />
-    ) : isAdminProviders || isAdminProviderDetail ? (
-      <AdminAccounts locale={locale} session={effectiveSession} authClient={authClient} view="providers" detailId={adminProviderDetailMatch?.[1]} />
-    ) : isAdminVerification ? (
-      <AdminAccounts locale={locale} session={effectiveSession} authClient={authClient} view="verification" />
-    ) : isAdminContent ? (
-      <AdminContent locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isAdminCmsContent ? (
-      <AdminCmsContent key={seekerPathname} path={seekerPathname} locale={locale} session={effectiveSession} authClient={authClient} />
-    ) : isAdminCommunity || isAdminCommunityComments || isAdminCommunityModeration ? (
-      <AdminCommunity locale={locale} session={effectiveSession} authClient={authClient} />
+    ) : Dashboard ? (
+      <Suspense fallback={<SessionLoading locale={locale} inShell />}>
+        <Dashboard url={url} locale={locale} copy={copy} session={effectiveSession} authClient={authClient} authSnapshot={authSnapshot} />
+      </Suspense>
     ) : <NotFoundPage copy={copy} url={url} />
   ) : guard.reason === 'not_found' ? (
     <NotFoundPage copy={copy} url={url} />
   ) : guard.reason === 'forbidden' ? (
-    providerAdvertisingMatch?.[1] && effectiveSession.status === 'authenticated' && effectiveSession.role === 'admin' ? <main id="main-content"><p>{locale === 'ar' ? 'هذا رابط مقدم العقار؛ افتح الطلب من الإدارة.' : 'This is a provider link; open the request in administration.'}</p><a href={`/admin/ads/requests?requestId=${providerAdvertisingMatch[1]}&lang=${locale}`}>{locale === 'ar' ? 'إدارة طلب الإعلان' : 'Manage ad request'}</a></main> : <ForbiddenPage copy={copy} />
+    providerAdvertisingId && effectiveSession.status === 'authenticated' && effectiveSession.role === 'admin' ? <main id="main-content"><p>{locale === 'ar' ? 'هذا رابط مقدم العقار؛ افتح الطلب من الإدارة.' : 'This is a provider link; open the request in administration.'}</p><a href={`/admin/ads/requests?requestId=${providerAdvertisingId}&lang=${locale}`}>{locale === 'ar' ? 'إدارة طلب الإعلان' : 'Manage ad request'}</a></main> : <ForbiddenPage copy={copy} />
   ) : (
     <AuthenticationRequiredPage copy={copy} url={url} />
   );

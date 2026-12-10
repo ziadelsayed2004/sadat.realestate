@@ -29,7 +29,7 @@ test('configured contacts remain aligned on mobile and video plays inside the pu
   await page.route('**/property-cover.png', route => route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=', 'base64') }));
   await page.goto(`/properties/tour-property?lang=${locale}`);
   const gallery = page.locator('.public-property-details__gallery');
-  const videoChoice = gallery.getByRole('listitem', { name: locale === 'ar' ? 'الوسائط 2' : 'Media item 2', exact: true });
+  const videoChoice = gallery.getByRole('button', { name: locale === 'ar' ? 'الوسائط 2' : 'Media item 2', exact: true });
   await videoChoice.scrollIntoViewIfNeeded();
   await expect(videoChoice).toBeInViewport();
   const galleryBox = await gallery.boundingBox(); const choiceBox = await videoChoice.boundingBox();
@@ -96,9 +96,9 @@ test('company inquiry stays in place, preserves entries and sends to the selecte
   await page.screenshot({ path: test.info().outputPath(`company-inquiry-${locale}.png`) });
 });
 
-test('viewing uses Egypt time even when the device is in America, and shows confirmation without clearing the form', async ({ browser }) => {
+test('viewing uses Egypt time even when the device is in America, and shows confirmation without clearing the form', async ({ browser, baseURL }) => {
   const locale = language();
-  const context = await browser.newContext({ timezoneId: 'America/New_York', viewport: { width: 390, height: 844 }, baseURL: 'http://127.0.0.1:4173' });
+  const context = await browser.newContext({ timezoneId: 'America/New_York', viewport: { width: 390, height: 844 }, ...(baseURL ? { baseURL } : {}) });
   const page = await context.newPage();
   try {
     await session(page, 'seeker');
@@ -158,18 +158,14 @@ test('admin can save the WhatsApp number and only Facebook and Instagram links a
     if (route.request().method() === 'PUT') settings[namespace] = route.request().postDataJSON().values;
     await route.fulfill({ json: envelope({ namespace, schemaVersion: 1, values: settings[namespace], version: route.request().method() === 'PUT' ? 2 : 1, updatedBy: ownerId, updatedAt: '2026-10-07T10:00:00.000Z' }) });
   });
-  await page.route('**/api/v1/public/bootstrap', route => route.fulfill({ json: envelope({ defaultLocale: 'ar', supportedLocales: ['ar', 'en'], directions: { ar: 'rtl', en: 'ltr' }, display: {}, contact: { whatsappNumber: settings.contact!.whatsapp_number, facebookUrl: settings.social!.facebook_url, instagramUrl: settings.social!.instagram_url } }) }));
+  await page.route('**/api/v1/public/bootstrap', route => route.fulfill({ json: envelope({ defaultLocale: 'ar', supportedLocales: ['ar', 'en'], directions: { ar: 'rtl', en: 'ltr' }, display: {}, contact: { whatsappNumber: settings.contact!.whatsapp_number, facebookUrl: settings.contact!.facebook_url ?? settings.social!.facebook_url, instagramUrl: settings.contact!.instagram_url ?? settings.social!.instagram_url } }) }));
   await page.goto(`/admin/settings/contact?lang=${locale}`);
-  await page.locator('#admin-settings-whatsapp_number').fill('+201055555555');
-  await page.locator('#admin-settings-contact-reason').fill('Update public WhatsApp contact');
-  await page.getByRole('button', { name: getAdminSettingsCopy(locale).save, exact: true }).click();
-  await expect.poll(() => settings.contact!.whatsapp_number).toBe('+201055555555');
-  await page.goto(`/admin/settings/social?lang=${locale}`);
   await expect(page.locator('#admin-settings-linkedin_url')).toHaveCount(0);
+  await page.locator('#admin-settings-whatsapp_number').fill('+201055555555');
   await page.locator('#admin-settings-instagram_url').fill('https://instagram.com/new-sadat');
-  await page.locator('#admin-settings-social-reason').fill('Update Instagram page');
+  await page.locator('#admin-settings-contact-reason').fill('Update public WhatsApp and Instagram');
   await page.getByRole('button', { name: getAdminSettingsCopy(locale).save, exact: true }).click();
-  await expect.poll(() => settings.social!.instagram_url).toBe('https://instagram.com/new-sadat');
+  await expect.poll(() => settings.contact).toMatchObject({ whatsapp_number: '+201055555555', instagram_url: 'https://instagram.com/new-sadat' });
   await page.goto(`/developers?lang=${locale}`);
   const footer = page.locator('.public-site-footer');
   await expect(footer.getByRole('link', { name: 'Instagram', exact: true })).toHaveAttribute('href', 'https://instagram.com/new-sadat');

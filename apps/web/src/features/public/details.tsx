@@ -12,7 +12,8 @@ import type { AuthSnapshot } from '../auth/store.ts';
 import { Button, CustomSelect, Modal, PropertyCard } from '../design_system/index.ts';
 import { UxStateView, type UxState } from '../ux_states/index.ts';
 import { getPublicHomepageCopy } from './copy.ts';
-import { PublicAuthRoleContext, PublicMediaImage, PublicSiteFooter, PublicSiteHeader, safePublicUrl } from './components.tsx';
+import { PublicAuthRoleContext, PublicMediaImage, PublicSiteFooter, PublicSiteHeader } from './components.tsx';
+import { PropertyGallery } from './property-gallery.tsx';
 import {
   createPublicPropertyDetailsActions,
   createPublicPropertyDetailsLoader,
@@ -116,75 +117,6 @@ function NotFoundNotice({ copy }: { readonly copy: PublicPropertyDetailsCopy }) 
       <h1>{copy.notFoundTitle}</h1>
       <p>{copy.notFoundBody}</p>
       <a className="public-property-details__state-link" href="/properties">{copy.notFoundLink}</a>
-    </section>
-  );
-}
-
-function Gallery({
-  locale,
-  media,
-  copy,
-  transactionType,
-  installmentAvailable
-}: {
-  readonly locale: SupportedLocale;
-  readonly media: readonly PublicPropertyMedia[];
-  readonly copy: PublicPropertyDetailsCopy;
-  readonly transactionType: PublicPropertyDetailsData['transactionType'];
-  readonly installmentAvailable?: boolean | undefined;
-}) {
-  const cover = media.find(item => item.kind === 'image' && item.isCover) ?? media.find(item => item.kind === 'image') ?? media[0];
-  const [selectedId, setSelectedId] = useState<string | undefined>(cover?.id);
-  const [videoFailed, setVideoFailed] = useState(false);
-  const [viewerOpen, setViewerOpen] = useState(false);
-  const selected = media.find(item => item.id === selectedId) ?? cover;
-
-  useEffect(() => {
-    setSelectedId(current => media.some(item => item.id === current) ? current : cover?.id);
-  }, [media, cover?.id]);
-
-  return (
-    <section className="public-property-details__gallery" aria-labelledby="public-property-details-gallery-title" data-gallery="true">
-      <h2 id="public-property-details-gallery-title" className="public-property-details__visually-hidden">{copy.galleryTitle}</h2>
-      <div className="public-property-details__gallery-badges" aria-label={transactionType === 'sale' ? copy.sale : copy.rent}>
-        {installmentAvailable ? <span className="public-property-details__gallery-badge public-property-details__gallery-badge--installment">{copy.installments}</span> : null}
-        <span className="public-property-details__gallery-badge public-property-details__gallery-badge--transaction">{transactionType === 'sale' ? copy.sale : copy.rent}</span>
-      </div>
-      <div className="public-property-details__gallery-main" style={{ position: 'relative' }}>
-        {selected?.kind === 'floor_plan' ? <div className="public-property-details__floor-plan"><strong>PDF</strong><p>{selected.originalFilename}</p><p>{locale === 'ar' ? 'مخطط توزيع العقار: ملف اختياري يوضح الغرف أو الأدوار، وليس خريطة الموقع.' : 'An optional property floor plan showing rooms or floors, rather than a location map.'}</p><a href={safePublicUrl(selected.imageUrl)} target="_blank" rel="noopener noreferrer">{locale === 'ar' ? 'فتح أو تنزيل المخطط (PDF)' : 'Open or download floor plan (PDF)'}</a></div> : selected?.kind === 'video' ? videoFailed ? <UxStateView state="error" title={copy.videoUnavailable} /> : <video key={selected.id} src={safePublicUrl(selected.imageUrl)} controls playsInline preload="metadata" aria-label={copy.galleryTitle} onError={() => setVideoFailed(true)} style={{ width: '100%', height: '100%', maxHeight: '70vh', objectFit: 'contain', background: '#111' }} /> : <PublicMediaImage
-          src={selected?.imageUrl}
-          alt={copy.mediaItem(Math.max(1, media.findIndex(item => item.id === selected?.id) + 1))}
-          fallback={<UxStateView state="missing_image" title={copy.imageUnavailable} />}
-          loading="eager"
-          previewWidth={1600}
-        />}
-        {selected?.kind === 'image' && safePublicUrl(selected.imageUrl) ? <button type="button" aria-label={copy.openImage} onClick={() => setViewerOpen(true)} style={{ position: 'absolute', inset: 0, width: '100%', border: 0, background: 'transparent', cursor: 'zoom-in' }} /> : null}
-      </div>
-      {media.length > 0 ? (
-        <div className="public-property-details__gallery-thumbnails" role="list" aria-label={copy.galleryTitle}>
-          {media.map((item, index) => (
-            <button
-              key={item.id}
-              type="button"
-              className={item.id === selected?.id ? 'is-selected' : undefined}
-              aria-label={copy.mediaItem(index + 1)}
-              aria-pressed={item.id === selected?.id}
-              onClick={() => { setSelectedId(item.id); setVideoFailed(false); }}
-              role="listitem"
-            >
-              <span aria-hidden="true">{item.kind === 'video' ? '▶' : item.kind === 'floor_plan' ? 'PDF' : index + 1}</span>
-            </button>
-          ))}
-        </div>
-      ) : (
-        <p className="public-property-details__media-note">{copy.mediaUnavailable}</p>
-      )}
-      <Modal open={viewerOpen} title={copy.galleryTitle} closeLabel={copy.close} onClose={() => setViewerOpen(false)}>
-        <PublicMediaImage key={selected?.id} src={selected?.imageUrl} alt={copy.mediaItem(Math.max(1, media.findIndex(item => item.id === selected?.id) + 1))} loading="eager" previewWidth={1600} className="public-property-details__viewer-image" fallback={<UxStateView state="missing_image" title={copy.imageUnavailable} />} />
-        <div className="public-property-details__gallery-thumbnails">
-          {media.filter(item => item.kind === 'image').map(item => <button key={item.id} type="button" aria-label={copy.mediaItem(media.indexOf(item) + 1)} aria-pressed={item.id === selected?.id} onClick={() => setSelectedId(item.id)}>{media.indexOf(item) + 1}</button>)}
-        </div>
-      </Modal>
     </section>
   );
 }
@@ -747,7 +679,7 @@ function SuccessDetails({
         <PropertyReturnLink locale={locale} copy={copy} />
         <div className="public-property-details__layout">
           <div className="public-property-details__main-column">
-            <Gallery locale={locale} media={galleryMedia(data)} copy={copy} transactionType={data.transactionType} installmentAvailable={data.installmentAvailable} />
+            <PropertyGallery key={data.id} locale={locale} media={galleryMedia(data)} copy={copy} transactionType={data.transactionType} installmentAvailable={data.installmentAvailable} />
             <PropertySummary data={data} locale={locale} copy={copy} />
             <SourceAndProject data={data} locale={locale} copy={copy} />
             <Description data={data} locale={locale} copy={copy} />

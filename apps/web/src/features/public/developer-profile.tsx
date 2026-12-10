@@ -288,7 +288,7 @@ function PropertiesSection({ data, locale, copy, projectUnitCount = 0 }: { reado
             return (
               <article className="public-developer-profile__property-card" key={property.id}>
                 <div className="public-developer-profile__property-media">
-                  <PublicMediaImage src={property.imageUrl} alt={name} fallback={<span className="public-developer-profile__property-media-fallback" />} />
+                  <PublicMediaImage src={property.imageUrl} alt={name} sizes="(max-width: 640px) 94vw, (max-width: 1024px) 46vw, 360px" showLoading fallback={<span className="public-developer-profile__property-media-fallback" />} />
                   <div className="public-developer-profile__property-badges"><span>{property.transactionType === 'sale' ? locale === 'ar' ? 'للبيع' : 'For sale' : locale === 'ar' ? 'للإيجار' : 'For rent'}</span><span>{propertyLabel(property, copy)}</span></div>
                 </div>
                 <div className="public-developer-profile__property-content">

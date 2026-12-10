@@ -211,6 +211,7 @@ code {
   inline-size: min(160px, 45vw);
   block-size: auto;
 }
+.session-loading--in-shell { min-block-size: min(48dvh, 24rem); }
 .session-loading p {
   margin: 0;
 }

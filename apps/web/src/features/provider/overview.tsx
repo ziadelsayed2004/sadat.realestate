@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { PropertyData, ProviderType, SupportedLocale } from '@sadat-real-estate/contracts';
+import type { PropertyData, SupportedLocale } from '@sadat-real-estate/contracts';
 import { ApiClientError } from '../contracts/index.ts';
 import type { RouteSession } from '../routing/index.ts';
 import { Badge, StateMessage } from '../design_system/index.ts';
@@ -102,11 +102,11 @@ function navigationItemIsActive(id: (typeof navigationItems)[number][0], path: s
   return activePath.startsWith(path);
 }
 
-export function ProviderNavigation({ locale, activePath, authClient, unreadCount = 0 }: { readonly locale: SupportedLocale; readonly activePath: string; readonly authClient?: ProviderAuthorizationSource | undefined; readonly unreadCount?: number }) {
+export function ProviderNavigation({ locale, activePath, authClient, unreadCount = 0, onProjectAccess }: { readonly locale: SupportedLocale; readonly activePath: string; readonly authClient?: ProviderAuthorizationSource | undefined; readonly unreadCount?: number; readonly onProjectAccess?: ((allowed: boolean | undefined) => void) | undefined }) {
   const copy = getProviderCopy(locale);
   const [signingOut, setSigningOut] = useState(false);
   const { open: mobileMenuOpen, setOpen: setMobileMenuOpen } = useDashboardNavigation();
-  const [providerType, setProviderType] = useState<ProviderType | undefined>();
+  const [projectAccess, setProjectAccess] = useState<boolean | undefined>(() => authClient?.getProviderApplicationStatus ? false : undefined);
   const [applicationStatus, setApplicationStatus] = useState<ProviderOverviewData['application']['status'] | undefined>(() => {
     const user = authClient?.getSnapshot?.().user;
     return user?.roleType === 'provider' ? user.status === 'verified' ? 'approved' : 'pending_review' : undefined;
@@ -127,12 +127,19 @@ export function ProviderNavigation({ locale, activePath, authClient, unreadCount
     if (authClient?.getProviderApplicationStatus === undefined) return undefined;
     void authClient.getProviderApplicationStatus().then(application => {
       if (active) {
-        setProviderType(application.providerType);
+        const allowed = application.status === 'approved' && application.providerType === 'developer_company';
         setApplicationStatus(application.status);
+        setProjectAccess(allowed);
+        onProjectAccess?.(allowed);
       }
-    }, () => undefined);
+    }, () => {
+      if (active) {
+        setProjectAccess(undefined);
+        onProjectAccess?.(undefined);
+      }
+    });
     return () => { active = false; };
-  }, [authClient]);
+  }, [authClient, onProjectAccess]);
   const providerLabel = locale === 'ar' ? 'مزود عقار' : 'Property provider';
   const websiteLabel = locale === 'ar' ? 'عرض الموقع' : 'View website';
   const logoutLabel = signingOut ? (locale === 'ar' ? 'جاري تسجيل الخروج…' : 'Signing out…') : (locale === 'ar' ? 'تسجيل الخروج' : 'Sign out');
@@ -165,7 +172,7 @@ export function ProviderNavigation({ locale, activePath, authClient, unreadCount
         </div>
         <span className="provider-dashboard__navigation-title">{copy.overview.eyebrow}</span>
         <ul ref={navigationList} id="provider-navigation-list">
-          {navigationItems.filter(([id]) => (applicationStatus === undefined || applicationStatus === 'approved' || id === 'overview' || id === 'settings') && (id !== 'projects' || providerType !== 'brokerage_office')).map(([id, path]) => {
+          {navigationItems.filter(([id]) => (applicationStatus === undefined || applicationStatus === 'approved' || id === 'overview' || id === 'settings') && (id !== 'projects' || projectAccess !== false)).map(([id, path]) => {
             const active = navigationItemIsActive(id, path, activePath);
             const icon = navigationIcons[id];
             return (

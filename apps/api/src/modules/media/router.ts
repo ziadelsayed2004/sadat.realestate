@@ -9,7 +9,7 @@ import { createProviderAuthMiddleware } from '../provider/auth.js';
 import { PropertyMediaServiceError, type MediaMutationContext, type PropertyMediaService } from './service.js';
 import { pipeline } from 'node:stream/promises';
 import { mediaByteRange, type PropertyMediaContentReader } from './content.js';
-import { imagePreview, previewContentEtag, type ImagePreviewWidth } from './image-preview.js';
+import { IMAGE_PREVIEW_WIDTHS, imagePreview, previewContentEtag, type ImagePreviewWidth } from './image-preview.js';
 
 export const PROPERTY_MEDIA_ROUTE_DEFINITIONS = [
   { method: 'GET', path: '/api/v1/admin/properties/:propertyId/media/:assetId/content', operationId: 'getAdminPropertyMediaContent' },
@@ -26,8 +26,10 @@ export const PROPERTY_MEDIA_ROUTE_DEFINITIONS = [
 export interface PropertyMediaRouterDependencies { service: PropertyMediaService; accessTokens: AccessTokenService; content?: PropertyMediaContentReader; adminContent?: PropertyMediaContentReader; }
 function previewWidth(request: Request, mime: string): ImagePreviewWidth | undefined {
   const value = request.query.width;
-  if (value !== undefined && value !== '320' && value !== '960' && value !== '1600') throw new ApiContractError('VALIDATION_FAILED', 'errors.validation', 400);
-  return value !== undefined && /^image\/(?:jpeg|png|webp)$/u.test(mime) ? Number(value) as ImagePreviewWidth : undefined;
+  if (value === undefined) return undefined;
+  const width = IMAGE_PREVIEW_WIDTHS.find(candidate => String(candidate) === value);
+  if (width === undefined) throw new ApiContractError('VALIDATION_FAILED', 'errors.validation', 400);
+  return /^image\/(?:jpeg|png|webp)$/u.test(mime) ? width : undefined;
 }
 function revalidateContent(request: Request, response: Response, etag: string | undefined): boolean {
   response.setHeader('Cache-Control', 'private, no-cache');

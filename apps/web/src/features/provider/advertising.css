@@ -280,6 +280,7 @@
 
 .provider-advertising__detail-card {
   margin-top: 0;
+  min-inline-size: 0;
 }
 
 .provider-advertising__detail-card--wide {
@@ -425,11 +426,24 @@
 .provider-advertising__history time {
   color: #738096;
   font-size: 0.82rem;
+  overflow-wrap: anywhere;
 }
 
-.provider-advertising__history li > span {
+.provider-advertising__history-reason {
   color: #63718b;
   font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 620px) {
+  .provider-advertising__history li {
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    gap: 6px 12px;
+  }
+
+  .provider-advertising__history-reason {
+    grid-column: 1 / -1;
+  }
 }
 
 .provider-commission__card {
@@ -535,7 +549,7 @@
   .provider-advertising__detail-grid,
   .provider-advertising__form-grid,
   .provider-advertising__definition-list {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .provider-advertising__detail-card--wide {

@@ -1,6 +1,6 @@
 import { useAdminAttentionRead } from '../routing/admin-attention.tsx';
 import { ProjectEditor } from './editor.tsx';
-import { CompanyPhoto } from '../admin_accounts/company-photo.tsx';
+import { CompanyPhoto } from '../design_system/company-photo.tsx';
 import { loadAdminProject } from './data.ts';
 import { useEffect, useMemo, useState } from 'react';
 import type { ProjectData, ProjectListQuery, ProjectReviewAction, ProjectStatus, SupportedLocale } from '@sadat-real-estate/contracts';

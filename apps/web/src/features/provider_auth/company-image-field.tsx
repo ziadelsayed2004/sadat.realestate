@@ -1,7 +1,7 @@
 import { ImageUploadGuide } from '../design_system/image-upload-guide.tsx';
 import { useMemo, useState } from 'react';
 import type { SupportedLocale } from '@sadat-real-estate/contracts';
-import { CompanyPhoto } from '../admin_accounts/company-photo.tsx';
+import { CompanyPhoto } from '../design_system/company-photo.tsx';
 import { Button } from '../design_system/index.ts';
 import type { ProviderOrganizationFlowClient } from './organization.tsx';
 

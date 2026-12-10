@@ -204,7 +204,8 @@ function BasicFormView({
   currentId,
   loadParents,
   loadParent,
-  loadProjects
+  loadProjects,
+  canLoadProjects
 }: {
   readonly locale: SupportedLocale;
   readonly copy: ProviderPropertyCopy;
@@ -220,6 +221,7 @@ function BasicFormView({
   readonly loadParents: ProviderPropertyParentsLoader;
   readonly loadParent: ProviderPropertyLoadAction;
   readonly loadProjects: ProviderProjectsLoader;
+  readonly canLoadProjects: boolean;
 }) {
   const wizard = copy.wizard;
   const updateName = (value: string) => setForm({ ...form, name: { ...form.name, [locale]: value } });
@@ -248,7 +250,7 @@ function BasicFormView({
         <p>{sourceType ? wizard.sourceTypeLabels[sourceType] : (locale === 'ar' ? 'يُحدد تلقائيًا من حسابك المعتمد.' : 'Determined automatically from your approved account.')}</p>
         <p>{locale === 'ar' ? 'المؤسسة هي المكتب أو الشركة المسجلة في حسابك. نربط العقار بها تلقائيًا عند الحفظ؛ لا تحتاج إدخال كود أو رقم سجل تجاري. الحساب الفردي لا يحتاج مؤسسة.' : 'Your organization is the office or company registered to your account. We link it automatically when you save. No code or registration number is needed. Individual accounts do not need an organization.'}</p>
         <div className="provider-property-wizard__grid provider-property-wizard__grid--links">
-          <PropertyProjectPicker locale={locale} label={wizard.labels.projectId} value={form.projectId} onChange={projectId => setForm({ ...form, projectId })} load={loadProjects} error={fieldError('projectId')} />
+          <PropertyProjectPicker locale={locale} label={wizard.labels.projectId} value={form.projectId} onChange={projectId => setForm({ ...form, projectId })} load={loadProjects} canLoad={canLoadProjects} error={fieldError('projectId')} />
           {form.kind === 'unit' ? <ParentPropertyPicker locale={locale} copy={copy} value={form.parentPropertyId} currentId={currentId} onChange={id => setForm({ ...form, parentPropertyId: id })} load={loadParents} loadSelected={loadParent} error={fieldError('parentPropertyId')} /> : null}
         </div>
         {form.kind === 'unit' && !form.parentPropertyId && !form.projectId ? <aside className="provider-property-wizard__standalone" role="note">
@@ -398,6 +400,7 @@ export function ProviderPropertyWizard({ locale, session, step, propertyId, init
   const [locations, setLocations] = useState<readonly ProviderPropertyLocationOption[]>([]);
   const [locationsState, setLocationsState] = useState<'loading' | 'success' | 'error'>('loading');
   const [locationsAttempt, setLocationsAttempt] = useState(0);
+  const [projectAccess, setProjectAccess] = useState<boolean | undefined>(() => authClient?.getProviderApplicationStatus ? false : undefined);
 
   const loadAction = useMemo(() => load ?? ((id: string) => loadProviderProperty({ propertyId: id, apiOrigin, authorization: authClient })), [apiOrigin, authClient, load]);
   const createAction = useMemo(() => create ?? ((input: ProviderPropertyCreate) => createProviderProperty(input, { apiOrigin, authorization: authClient })), [apiOrigin, authClient, create]);
@@ -549,11 +552,11 @@ export function ProviderPropertyWizard({ locale, session, step, propertyId, init
   const path = '/provider/properties/new/basic';
   return (
     <section className="provider-dashboard provider-property-wizard" data-screen-id={step === 'basic' ? 'PRV-03' : 'PRV-04'} data-route={step === 'basic' ? '/provider/properties/new/basic' : `/provider/properties/${propertyId === undefined ? '' : encodeURIComponent(propertyId)}/location`} data-device-scope="desktop">
-      <ProviderNavigation locale={locale} activePath={path} authClient={authClient} />
+      <ProviderNavigation locale={locale} activePath={path} authClient={authClient} onProjectAccess={step === 'basic' ? setProjectAccess : undefined} />
       <div className="provider-dashboard__content provider-property-wizard__content">
         {state !== 'success' ? <StatePanel state={state} copy={copy} onRetry={onRetry} /> : null}
         {state === 'success' ? (
-          step === 'basic' ? <BasicFormView loadProjects={projectsAction} currentId={draftId} loadParents={parentsAction} loadParent={loadAction} invalidFields={invalidFields} sourceType={property?.source.sourceType} locale={locale} copy={copy} form={basic} setForm={next => { setBasic(next); setInvalidFields([]); setValidationError(false); }} onSubmit={onBasicSubmit} mutationState={mutationState} mutationMessage={mutationMessage} validationError={validationError} /> : <LocationFormView propertyId={propertyId!} resolveMapCoordinates={mapCoordinatesAction} locale={locale} copy={copy} form={location} setForm={setLocation} onSubmit={onLocationSubmit} onBack={() => { if (propertyId !== undefined) setBrowserPath(statusPath(locale, propertyId, 'basic'), false); }} mutationState={mutationState} mutationMessage={mutationMessage} validationError={validationError} locations={locations} locationsState={locationsState} onRetryLocations={() => setLocationsAttempt(value => value + 1)} />
+          step === 'basic' ? <BasicFormView loadProjects={projectsAction} canLoadProjects={projectAccess !== false} currentId={draftId} loadParents={parentsAction} loadParent={loadAction} invalidFields={invalidFields} sourceType={property?.source.sourceType} locale={locale} copy={copy} form={basic} setForm={next => { setBasic(next); setInvalidFields([]); setValidationError(false); }} onSubmit={onBasicSubmit} mutationState={mutationState} mutationMessage={mutationMessage} validationError={validationError} /> : <LocationFormView propertyId={propertyId!} resolveMapCoordinates={mapCoordinatesAction} locale={locale} copy={copy} form={location} setForm={setLocation} onSubmit={onLocationSubmit} onBack={() => { if (propertyId !== undefined) setBrowserPath(statusPath(locale, propertyId, 'basic'), false); }} mutationState={mutationState} mutationMessage={mutationMessage} validationError={validationError} locations={locations} locationsState={locationsState} onRetryLocations={() => setLocationsAttempt(value => value + 1)} />
         ) : null}
       </div>
     </section>

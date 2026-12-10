@@ -351,14 +351,19 @@
   white-space: pre-wrap;
 }
 
+.public-community__post-photo {
+  position: relative;
+  block-size: 13.2rem;
+  margin-block-start: 0.55rem;
+  overflow: hidden;
+  border-radius: 0.95rem;
+}
 .public-community__card-image,
 .public-community__card-image-fallback {
   display: block;
   inline-size: 100%;
-  block-size: 13.2rem;
-  margin-block-start: 0.55rem;
+  block-size: 100%;
   object-fit: cover;
-  border-radius: 0.95rem;
 }
 
 .public-community__card-image-fallback {
@@ -729,8 +734,7 @@
     padding-inline: 1rem;
   }
 
-  .public-community__card-image,
-  .public-community__card-image-fallback {
+  .public-community__post-photo {
     block-size: 10rem;
   }
 
@@ -841,7 +845,7 @@
     block-size: 12.296875rem;
   }
 
-  .public-community__card:has(.public-community__card-image) {
+  .public-community__card:has(.public-community__post-photo) {
     block-size: 26.296875rem;
   }
 
@@ -864,8 +868,7 @@
     line-height: 1.4375rem;
   }
 
-  .public-community__card-image,
-  .public-community__card-image-fallback {
+  .public-community__post-photo {
     block-size: 13rem;
     margin-block-start: 1rem;
   }

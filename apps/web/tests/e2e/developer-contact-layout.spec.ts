@@ -43,8 +43,12 @@ for (const withProject of [false, true]) {
     await below(message, actions);
     const formBounds = (await form.boundingBox())!;
     const actionBounds = (await actions.boundingBox())!;
+    const recipient = form.locator('label').first().locator('.custom-select-trigger');
+    const recipientBounds = (await recipient.boundingBox())!;
     expect(formBounds.x).toBeGreaterThanOrEqual(0);
     expect(formBounds.x + formBounds.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    expect(recipientBounds.x).toBeGreaterThanOrEqual(formBounds.x);
+    expect(recipientBounds.x + recipientBounds.width).toBeLessThanOrEqual(formBounds.x + formBounds.width);
     expect(actionBounds.y + actionBounds.height).toBeLessThanOrEqual(formBounds.y + formBounds.height - 12);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await expect(actions.locator('a')).toHaveCount(withProject ? 1 : 0);

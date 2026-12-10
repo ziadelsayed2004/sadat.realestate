@@ -252,7 +252,7 @@ function TeamCard({ locale, copy, member, priority, department }: { readonly loc
   return (
     <article className="public-team__card" data-team-category={memberDepartments(member)[0] ?? 'unknown'} data-team-categories={memberDepartments(member).join(' ')}>
       <div className="public-team__media" data-media-state={member.imageUrl === undefined ? 'unavailable' : 'success'}>
-        {member.imageUrl === undefined ? fallback : <PublicMediaImage src={member.imageUrl} alt="" fallback={fallback} className="public-team__photo" loading={priority ? 'eager' : 'lazy'} />}
+        {member.imageUrl === undefined ? fallback : <PublicMediaImage src={member.imageUrl} alt="" fallback={fallback} className="public-team__photo" loading={priority ? 'eager' : 'lazy'} showLoading />}
       </div>
       <div className="public-team__card-body"><span className="public-team__department">{department}</span><h2>{name}</h2><p className="public-team__role">{role}</p><p>{bio}</p></div>
     </article>

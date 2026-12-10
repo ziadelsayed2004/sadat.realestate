@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RequestData, RequestListQuery, SupportedLocale } from '@sadat-real-estate/contracts';
 import { Button } from '../design_system/index.ts';
+import { csvCell } from '../design_system/csv.ts';
 import type { AdminRequestsLoader } from './data.ts';
 import { requestMetricLabel } from './metrics-copy.ts';
 
@@ -26,12 +27,7 @@ export async function collectRequestsForExport(load: AdminRequestsLoader, query:
 }
 
 export function requestRowsToCsv(rows: readonly (readonly string[])[]): string {
-  const cell = (value: string) => {
-    // Spreadsheet quoting alone does not prevent formula execution.
-    const safe = /^\s*[=+@-]/u.test(value) || /^[\t\r\n]/u.test(value) ? `'${value}` : value;
-    return `"${safe.replaceAll('"', '""')}"`;
-  };
-  return `\uFEFF${rows.map(row => row.map(cell).join(',')).join('\r\n')}\r\n`;
+  return `\uFEFF${rows.map(row => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 
 export function RequestExport({ locale, query, load, headings, row }: {

@@ -12,7 +12,7 @@ Implemented evidence covers:
 - route inventory drift checks, OpenAPI/Postman validation, environment validation, structured log redaction, and dependency audit;
 - health/readiness, graceful shutdown, fail-closed external adapters, and restricted non-root system-service guidance.
 
-The report remains `conditional` because several checks are explicitly `partial` or `blocked`. The current process-local limiter/metrics registry does not prove multi-replica coordination, and external image scanning, provider contracts, and live transaction behavior are deployment checks. SSRF is `not_applicable` for the current runtime because no caller-controlled URL fetch or proxy exists; that finding must be reopened before adding such a feature.
+The report remains `conditional` because several checks are explicitly `partial` or `blocked`. The rate limiter and metrics registry are process-local. External scanning, provider contracts, and transaction behavior require deployment evidence. The outbound-request review is `partial`. The map resolver limits provider URLs and checks redirects. The web proxy constructs its requests from the configured API origin. Deployment egress policy still requires verification.
 
 ## Blocked external checks
 

@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { buildApiUrl } from '../contracts/api-client.ts';
-import type { AdminAccountsAuthorizationSource } from './data.ts';
-import { fetchWithSession } from '../contracts/session-client.ts';
+import { fetchWithSession, type SessionAuthorization } from '../contracts/session-client.ts';
 
-export function CompanyPhoto({ imageUrl, owner, authorization, apiOrigin, alt, fit = 'contain' }: { imageUrl: string; owner: boolean; authorization?: AdminAccountsAuthorizationSource | undefined; apiOrigin?: string | undefined; alt: string; fit?: 'cover' | 'contain' }) {
+export function CompanyPhoto({ imageUrl, owner, authorization, apiOrigin, alt, fit = 'contain' }: { imageUrl: string; owner: boolean; authorization?: SessionAuthorization | undefined; apiOrigin?: string | undefined; alt: string; fit?: 'cover' | 'contain' }) {
   const [preview, setPreview] = useState('');
   useEffect(() => {
     const id = imageUrl.match(/^\/api\/v1\/public\/organization-photos\/([a-f0-9]{24})$/)?.[1];

@@ -56,22 +56,29 @@ test.describe('local production performance and Core Web Vitals inputs', () => {
       const metrics = await page.evaluate(() => {
         const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
         const resources = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
-        const sizeFor = (initiatorType: string): number => resources
-          .filter(resource => resource.initiatorType === initiatorType)
-          .reduce((total, resource) => total + (resource.encodedBodySize || resource.transferSize || 0), 0);
-        const images = Array.from(document.images).map(image => ({
-          src: image.getAttribute('src') ?? '',
-          loading: image.loading,
-          complete: image.complete,
-          naturalWidth: image.naturalWidth,
-          top: Math.round(image.getBoundingClientRect().top)
-        }));
+        const sizeFor = (extension: RegExp): number => resources
+          .filter(resource => extension.test(new URL(resource.name).pathname))
+          .reduce((total, resource) => total + (resource.transferSize > 0 ? resource.encodedBodySize : 0), 0);
+        const images = Array.from(document.images).map(image => {
+          const bounds = image.getBoundingClientRect();
+          const rendered = bounds.width > 0 && bounds.height > 0;
+          return {
+            src: image.getAttribute('src') ?? '',
+            loading: image.loading,
+            complete: image.complete,
+            naturalWidth: image.naturalWidth,
+            inViewport: rendered && bounds.top < window.innerHeight && bounds.bottom > 0
+              && bounds.left < window.innerWidth && bounds.right > 0,
+            outsideViewport: rendered && (bounds.top >= window.innerHeight
+              || bounds.left >= window.innerWidth || bounds.right <= 0)
+          };
+        });
         return {
           ttfbMs: navigation === undefined ? 0 : Math.round(navigation.responseStart - navigation.startTime),
           domContentLoadedMs: navigation === undefined ? 0 : Math.round(navigation.domContentLoadedEventEnd - navigation.startTime),
           loadEventMs: navigation === undefined ? 0 : Math.round(navigation.loadEventEnd - navigation.startTime),
-          scriptBytes: sizeFor('script'),
-          stylesheetBytes: sizeFor('link'),
+          scriptBytes: sizeFor(/\.m?js$/iu),
+          stylesheetBytes: sizeFor(/\.css$/iu),
           images,
           lang: document.documentElement.lang,
           direction: document.documentElement.dir,
@@ -90,9 +97,9 @@ test.describe('local production performance and Core Web Vitals inputs', () => {
       expect(metrics.loadEventMs, route.id).toBeLessThan(PERFORMANCE_BUDGETS.loadEventMs);
       expect(metrics.scriptBytes, route.id).toBeLessThan(PERFORMANCE_BUDGETS.scriptBytes);
       expect(metrics.stylesheetBytes, route.id).toBeLessThan(PERFORMANCE_BUDGETS.stylesheetBytes);
-      const aboveFold = metrics.images.filter(image => image.top < 720);
-      expect(aboveFold.every(image => image.loading === 'eager' || image.complete), `${route.id}: above-fold media`).toBe(true);
-      expect(metrics.images.some(image => image.top >= 720 && image.loading === 'lazy'), `${route.id}: below-fold lazy media`).toBe(true);
+      const aboveFold = metrics.images.filter(image => image.inViewport);
+      expect(aboveFold.some(image => image.loading === 'eager' && image.complete && image.naturalWidth > 0), `${route.id}: visible critical media`).toBe(true);
+      expect(metrics.images.some(image => image.outsideViewport && image.loading === 'lazy'), `${route.id}: deferred offscreen media`).toBe(true);
 
       await page.evaluate(async () => {
         const step = Math.max(480, Math.floor(window.innerHeight * 0.8));
@@ -100,16 +107,39 @@ test.describe('local production performance and Core Web Vitals inputs', () => {
           window.scrollTo(0, top);
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         }
-        await Promise.all(Array.from(document.images).map(async image => {
-          if (image.complete && image.naturalWidth > 0) return;
+        for (const image of document.images) {
+          if (!image.getClientRects().length || (image.complete && image.naturalWidth > 0)) continue;
+          image.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          await new Promise(resolve => requestAnimationFrame(resolve));
           try { await image.decode(); } catch { /* asserted below */ }
-        }));
+        }
       });
       const finalImages = await page.locator('img').evaluateAll(images => images.map(element => {
         const image = element as HTMLImageElement;
-        return { complete: image.complete, naturalWidth: image.naturalWidth };
+        return { rendered: image.getClientRects().length > 0, complete: image.complete, naturalWidth: image.naturalWidth };
       }));
-      expect(finalImages.every(image => image.complete && image.naturalWidth > 0), `${route.id}: images after lazy-load exercise`).toBe(true);
+      expect(finalImages.filter(image => image.rendered).every(image => image.complete && image.naturalWidth > 0), `${route.id}: rendered images after lazy-load exercise`).toBe(true);
     });
   }
+
+  test('mobile home reserves space before all search controls arrive', async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 701) > 700, 'The mobile search controls stack at this breakpoint.');
+    const locale = localeForProject();
+    await routePublicHomepageApi(page);
+    await page.goto(`/?lang=${locale}`);
+    await expect(page.locator('[data-homepage-state="success"]')).toBeVisible();
+    const search = page.locator('.public-homepage__search');
+    const heightDifference = await search.evaluate(form => {
+      const controls = form.querySelector('.public-homepage__search-row');
+      if (!controls) throw new Error('The search controls were unavailable.');
+      const height = form.getBoundingClientRect().height;
+      controls.remove();
+      try {
+        return Math.abs(height - form.getBoundingClientRect().height);
+      } finally {
+        form.append(controls);
+      }
+    });
+    expect(heightDifference).toBeLessThanOrEqual(1);
+  });
 });

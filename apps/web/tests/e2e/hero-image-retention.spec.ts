@@ -26,12 +26,17 @@ test('loads each hero image once even with no-store and retains the same nodes a
   await page.goto(fixture.href);
   const hero = page.locator('#homepage-hero');
   const images = hero.locator('.public-homepage__hero-media img');
-  await expect(images).toHaveCount(2);
-  await expect.poll(() => images.evaluateAll(elements => elements.every(element => (element as HTMLImageElement).complete && (element as HTMLImageElement).naturalWidth > 0))).toBe(true);
-  const nodes = await images.elementHandles();
-  const current = hero.locator('.public-homepage__hero-media img:not([hidden])');
+  await expect(images).toHaveCount(1);
+  expect(fixture.counts).toEqual([1, 0]);
+  const current = hero.locator('.public-homepage__hero-media img[data-active]');
   const next = hero.getByRole('button', { name: locale === 'ar' ? 'الصورة التالية' : 'Next image', exact: true });
   const previous = hero.getByRole('button', { name: locale === 'ar' ? 'الصورة السابقة' : 'Previous image', exact: true });
+  await next.click();
+  await expect(current).toHaveAttribute('src', urls[1]!);
+  await expect(images).toHaveCount(2);
+  const nodes = await images.elementHandles();
+  await previous.click();
+  await expect(current).toHaveAttribute('src', urls[0]!);
   for (let iteration = 0; iteration < 4; iteration++) {
     await next.click();
     await expect(current).toHaveAttribute('src', urls[1]!);
@@ -61,10 +66,11 @@ test('keeps the current image and title visible until a slow next image has load
   try {
     await page.goto(fixture.href, { waitUntil: 'domcontentloaded' });
     const hero = page.locator('#homepage-hero');
-    const current = hero.locator('.public-homepage__hero-media img:not([hidden])');
+    const current = hero.locator('.public-homepage__hero-media img[data-active]');
     await expect.poll(() => current.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-    await expect.poll(() => fixture.counts).toEqual([1, 1]);
+    expect(fixture.counts).toEqual([1, 0]);
     await hero.getByRole('button', { name: locale === 'ar' ? 'الصورة التالية' : 'Next image', exact: true }).click();
+    await expect.poll(() => fixture.counts).toEqual([1, 1]);
     await page.clock.runFor(5000);
     await expect(current).toHaveAttribute('src', urls[0]!);
     await expect(hero.getByRole('heading', { level: 1 })).toHaveText(fixture.title(0));

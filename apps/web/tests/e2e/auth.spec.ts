@@ -171,6 +171,7 @@ test('seeker login opens the public homepage and keeps the authenticated session
 test('login screen renders approved locale, direction, responsive shell, and safe navigation', async ({ page }) => {
   const locale = localeForProject();
   await routeAuthApi(page);
+  await routePublicHomepageApi(page);
   const response = await page.goto(`/auth/login?lang=${encodeURIComponent(locale)}&returnTo=${encodeURIComponent('/auth/verify-email?purpose=registration')}`);
 
   expect(response?.ok()).toBeTruthy();
@@ -185,8 +186,8 @@ test('login screen renders approved locale, direction, responsive shell, and saf
   await page.locator('#auth-login-email').fill('admin@example.com');
   await page.locator('#auth-login-password').fill('secret');
   await page.locator('[data-screen-id="AUTH-01"] button[type="submit"]').click();
-  await expect(page).toHaveURL(/\/auth\/verify-email\?purpose=registration$/);
-  await expect(page.locator('[data-screen-id="AUTH-04"]')).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/\\?lang=${locale}$`));
+  await expect(page.locator('[data-page="public-home"][data-homepage-state="success"]')).toBeVisible();
   await expect(page.locator('body')).not.toContainText('header.payload.signature');
 });
 

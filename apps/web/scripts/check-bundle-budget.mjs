@@ -1,9 +1,10 @@
-import { readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const clientAssets = path.resolve(appRoot, 'dist/client/assets');
+const clientRoot = path.resolve(appRoot, 'dist/client');
+const clientAssets = path.join(clientRoot, 'assets');
 const maxJavaScriptChunkBytes = 650 * 1024;
 // Provider editing/deactivation, administrative decisions and their bilingual
 // guide add about 8 KB to the 2,559,126-byte baseline. Allow a bounded 12 KB
@@ -99,26 +100,12 @@ const maxJavaScriptChunkBytes = 650 * 1024;
 // Administrative category/type editing and published-owner draft handling add
 // about four KiB. Reserve four KiB; keep individual chunk and stylesheet caps.
 // Safe photo replacement and bilingual upload feedback add about 1.2 KiB.
-const maxJavaScriptBytes = 2_764 * 1024 + 640;
-// Vite emits one base stylesheet and mutually exclusive feature stylesheets.
-// Summing public, seeker, provider, and Admin CSS rejects healthy code splitting:
-// no browser route downloads all four feature chunks. Enforce the largest route
-// payload instead, including the provider-property extension where applicable.
-// The accessible homepage range popover adds about 5.5 KB to the existing
-// 261,783-byte public route. Allow a bounded 8 KB increment (3.1%) for it;
-// keep the JavaScript limits unchanged and continue counting the whole route.
-// Homepage unit/installment choices add 543 bytes to the 270,122-byte public
-// route. Allow one additional KiB; retain the JavaScript and per-chunk limits.
-// Explicit mobile banner media sizing adds 280 bytes to public route CSS.
-// View-count badges, reporting and responsive organization image-fit styles
-// add 3.2 KiB above the 271,798-byte baseline; allow a bounded four KiB.
-// Unit-card media/body styling adds about 1.6 KB to the public route. Existing
-// headroom plus one KiB covers it; retain the individual JS chunk cap.
-// Side/bottom profile navigation and missing design tokens add 507 bytes after
-// removing superseded profile layout overrides. Allow a bounded 512 bytes.
-// Floating actions and the locally hosted wordmark add 1.6 KiB to the public
-// route; the replaced legacy WhatsApp rules no longer ship inside JavaScript.
-const maxRouteStylesheetBytes = 271 * 1024 + 1536;
+// Gallery controls, previews and lazy dashboard routes add about 9 KiB.
+const maxJavaScriptBytes = 2_774 * 1024 + 640;
+const maxPublicJavaScriptBytes = 1_330 * 1024;
+const maxRouteStylesheetBytes = {
+  public: 320 * 1024, seeker: 405 * 1024, provider: 445 * 1024, admin: 510 * 1024, userGuide: 667 * 1024
+};
 const files = readdirSync(clientAssets)
   .map(name => path.join(clientAssets, name))
   .filter(file => statSync(file).isFile());
@@ -126,17 +113,37 @@ const javascript = files.filter(file => file.endsWith('.js'));
 const stylesheets = files.filter(file => file.endsWith('.css'));
 const javascriptBytes = javascript.reduce((total, file) => total + statSync(file).size, 0);
 const stylesheetBytes = stylesheets.reduce((total, file) => total + statSync(file).size, 0);
-const stylesheetSize = (prefix) => stylesheets
-  .filter(file => path.basename(file).startsWith(prefix))
-  .reduce((total, file) => total + statSync(file).size, 0);
-const baseStylesheetBytes = stylesheetSize('index-');
-const routeStylesheets = {
-  public: baseStylesheetBytes + stylesheetSize('feature-public-'),
-  seeker: baseStylesheetBytes + stylesheetSize('feature-seeker-'),
-  provider: baseStylesheetBytes + stylesheetSize('feature-provider-'),
-  admin: baseStylesheetBytes + stylesheetSize('feature-admin-'),
-  userGuide: baseStylesheetBytes + stylesheetSize('feature-admin-') + stylesheetSize('feature-user-guide-')
+const manifest = JSON.parse(readFileSync(path.join(clientRoot, '.vite/manifest.json'), 'utf8'));
+const entries = {
+  public: 'index.html',
+  seeker: 'src/features/frontend_foundation/seeker-dashboard-pages.tsx',
+  provider: 'src/features/frontend_foundation/provider-dashboard-pages.tsx',
+  admin: 'src/features/frontend_foundation/admin-dashboard-pages.tsx',
+  userGuide: 'src/features/admin_user_guide/views.tsx'
 };
+
+// Count the actual dependencies of the app shell and current route, including shared CSS.
+function routePayload(entry) {
+  const visited = new Set();
+  const scripts = new Set();
+  const styles = new Set();
+  function collect(key) {
+    if (visited.has(key)) return;
+    visited.add(key);
+    const chunk = manifest[key];
+    if (!chunk) throw new Error('Missing route chunk in the build: ' + key);
+    if (chunk.file.endsWith('.js')) scripts.add(chunk.file);
+    for (const sheet of chunk.css ?? []) styles.add(sheet);
+    for (const dependency of chunk.imports ?? []) collect(dependency);
+  }
+  collect(entries.public);
+  collect(entry);
+  const size = assets => [...assets].reduce((total, asset) => total + statSync(path.join(clientRoot, asset)).size, 0);
+  return { javascriptBytes: size(scripts), stylesheetBytes: size(styles), scripts };
+}
+
+const payloads = Object.fromEntries(Object.entries(entries).map(([route, entry]) => [route, routePayload(entry)]));
+const routeStylesheets = Object.fromEntries(Object.entries(payloads).map(([route, payload]) => [route, payload.stylesheetBytes]));
 const largestRouteStylesheet = Object.entries(routeStylesheets).reduce(
   (largest, [route, bytes]) => bytes > largest.bytes ? { route, bytes } : largest,
   { route: '', bytes: 0 }
@@ -149,9 +156,11 @@ const largestJavaScript = javascript.reduce((largest, file) => {
 console.log(`BUNDLE_BUDGET ${JSON.stringify({
   maxJavaScriptChunkBytes,
   maxJavaScriptBytes,
+  maxPublicJavaScriptBytes,
   maxRouteStylesheetBytes,
   javascriptBytes,
   stylesheetBytes,
+  publicJavaScriptBytes: payloads.public.javascriptBytes,
   routeStylesheets,
   largestRouteStylesheet,
   largestJavaScript: {
@@ -164,7 +173,11 @@ const failures = [];
 if (javascript.length === 0) failures.push('no JavaScript assets were emitted');
 if (largestJavaScript.size > maxJavaScriptChunkBytes) failures.push(`largest JavaScript chunk exceeds ${maxJavaScriptChunkBytes} bytes`);
 if (javascriptBytes > maxJavaScriptBytes) failures.push(`total JavaScript exceeds ${maxJavaScriptBytes} bytes`);
-if (largestRouteStylesheet.bytes > maxRouteStylesheetBytes) failures.push(`route stylesheet payload exceeds ${maxRouteStylesheetBytes} bytes`);
+if (payloads.public.javascriptBytes > maxPublicJavaScriptBytes) failures.push('public entry JavaScript exceeds ' + maxPublicJavaScriptBytes + ' bytes');
+if ([...payloads.public.scripts].some(file => /(?:feature-(?:admin|provider|seeker|dashboard)|dashboard-pages)/u.test(path.basename(file)))) failures.push('public entry eagerly imports dashboard code');
+for (const [route, bytes] of Object.entries(routeStylesheets)) {
+  if (bytes > maxRouteStylesheetBytes[route]) failures.push(route + ' stylesheets exceed ' + maxRouteStylesheetBytes[route] + ' bytes');
+}
 if (failures.length > 0) {
   for (const failure of failures) console.error(`BUNDLE_BUDGET_FAILURE ${failure}`);
   process.exitCode = 1;

@@ -4,7 +4,7 @@ Projects use stable IDs and logical slugs, localized names/descriptions for `ar`
 
 Create starts a `draft`. Updates require the current optimistic version and preserve the draft boundary. A verified provider submits a draft or `needs_changes` project with a reason and version, moving it to `pending_review`. An authorized Admin with `admin:projects.review` may move `pending_review` to `needs_changes`, `approved`, or `rejected`, then publish an approved project. Each transition records the actor, reason, request, trace, reviewer, and timestamps through the existing audit writer; stale versions and invalid state transitions fail closed. Public projection and revisions remain owned by later B3 tasks.
 
-No production projects or map coordinates are seeded. Location and organization references are optional and can remain empty until approved master data is available.
+No production projects or map coordinates are seeded. Location is optional. The server derives the organization for a new provider project from the provider’s approved developer organization. Omit `organizationId` in provider create and update requests. Administrators with project review permission can edit the organization through the admin endpoint.
 
 `GET /api/v1/admin/projects` accepts the same strict status, search, sort, direction, page, and limit query as the provider list. It returns the paginated `ProjectListData` envelope with review fields and server-derived `availableActions`; the route never accepts an owner/provider filter from the client. The shared admin middleware requires a verified admin session and the project service requires `admin:projects.view`.
 

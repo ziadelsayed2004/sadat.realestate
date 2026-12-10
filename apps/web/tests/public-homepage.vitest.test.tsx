@@ -125,6 +125,18 @@ describe('public homepage', () => {
     result.rerender(<PublicMediaImage src="https://example.com/image.jpg?signature=abc" alt="Preview" fallback={null} />);
     expect(screen.getByRole('img', { name: 'Preview' })).toHaveAttribute('src', 'https://example.com/image.jpg?signature=abc');
   });
+  it('serves responsive property previews with optional loading feedback', () => {
+    const src = `/api/v1/public/properties/${'a'.repeat(24)}/media/${'b'.repeat(24)}/content?version=2`;
+    const result = renderWithLocale(<PublicMediaImage src={src} alt="Preview" sizes="95vw" previewWidth={1600} priority showLoading loading="eager" fallback={null} />, { locale: 'en' });
+    const image = screen.getByRole('img', { name: 'Preview' });
+    expect(image).toHaveAttribute('srcset', [320, 960, 1600].map(width => `${src}&width=${width} ${width}w`).join(', '));
+    expect(image).toHaveAttribute('sizes', '95vw');
+    expect(image).toHaveAttribute('fetchpriority', 'high');
+    expect(result.container.querySelector('.public-media-loading')).toBeInTheDocument();
+    fireEvent.load(image);
+    expect(result.container.querySelector('.public-media-loading')).not.toBeInTheDocument();
+    expect(image).toHaveAttribute('data-media-loaded');
+  });
   it('does not keep a replacement image hidden after an earlier URL failed', () => {
     const result = renderWithLocale(<PublicMediaImage src="/unavailable.jpg" alt="Property" fallback={<span>Image unavailable</span>} />, { locale: 'en' });
     fireEvent.error(screen.getByRole('img', { name: 'Property' }));
@@ -206,17 +218,21 @@ describe('public homepage', () => {
     ] });
     const result = renderWithLocale(<PublicHomepage locale="en" initialData={data} load={async () => data} />, { locale: 'en' });
     try {
-      const images = result.container.querySelectorAll('.public-homepage__hero-image');
-      images.forEach(image => fireEvent.load(image));
+      const firstImage = result.container.querySelector('.public-homepage__hero-image[src="/first.jpg"]')!;
+      expect(result.container.querySelector('.public-homepage__hero-image[src="/second.jpg"]')).toBeNull();
+      fireEvent.load(firstImage);
       const dot = screen.getByRole('button', { name: 'Image 2' });
       fireEvent.click(dot);
+      const secondImage = result.container.querySelector('.public-homepage__hero-image[src="/second.jpg"]')!;
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('First hero');
+      fireEvent.load(secondImage);
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Second hero');
       expect(dot).toHaveAttribute('aria-pressed', 'true');
-      expect(images[0]).toHaveAttribute('data-exiting');
-      expect(images[0]).not.toHaveAttribute('hidden');
+      expect(firstImage).toHaveAttribute('data-exiting');
+      expect(firstImage).not.toHaveAttribute('hidden');
       await act(() => vi.advanceTimersByTimeAsync(650));
-      expect(images[0]).toHaveAttribute('hidden');
-      expect(images[1]).toHaveAttribute('data-active');
+      expect(firstImage).toHaveAttribute('hidden');
+      expect(secondImage).toHaveAttribute('data-active');
     } finally { result.unmount(); vi.useRealTimers(); }
   });
   it('keeps the featured timer running across background data refreshes and hides controls for one card', async () => {

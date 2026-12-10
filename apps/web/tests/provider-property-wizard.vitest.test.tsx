@@ -45,6 +45,22 @@ function success(data: unknown, requestId: string): Response {
 }
 
 describe('Provider property wizard', () => {
+  it.each(['developer_company', 'individual_broker', 'brokerage_office'] as const)('loads the project picker only for the eligible %s account', async providerType => {
+    const loadProjects = vi.fn(emptyProjects);
+    const getProviderApplicationStatus = vi.fn(async () => ({ applicationId: providerId, providerType, status: 'approved' as const, version: 0, availableActions: [] }));
+    renderWithLocale(<ProviderPropertyWizard locale="en" session={session} authClient={{ ...authClient, getProviderApplicationStatus }} step="basic" loadProjects={loadProjects} />, { locale: 'en' });
+
+    if (providerType === 'developer_company') {
+      await waitFor(() => expect(loadProjects).toHaveBeenCalledTimes(1));
+      expect(screen.getByRole('option', { name: 'No project' })).toBeVisible();
+    } else {
+      await waitFor(() => expect(screen.queryByRole('link', { name: 'Projects' })).not.toBeInTheDocument());
+      expect(loadProjects).not.toHaveBeenCalled();
+      expect(screen.queryByRole('option', { name: 'No project' })).not.toBeInTheDocument();
+    }
+    expect(getProviderApplicationStatus).toHaveBeenCalledTimes(1);
+  });
+
   it('explains category selection on the location step and links to the exact property details step', async () => {
     renderWithLocale(<ProviderPropertyWizard locale="en" session={session} step="location" propertyId={propertyId} initialData={property()} loadLocations={async () => []} />, { locale: 'en' });
     expect(screen.getByRole('link', { name: 'Choose property category and type' })).toHaveAttribute('href', `/provider/properties/${propertyId}/details?lang=en`);

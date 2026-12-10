@@ -4,6 +4,7 @@ import './codzhub-credit.css';
 import { PropertyProjectLabel } from './property-project-label.tsx';
 import { PropertyViews } from './property-views.tsx';
 import { CarouselArrow, useOutgoingSlide } from './carousel.tsx';
+import { canonicalImageSources } from './image-variants.ts';
 import { categoryImageUrl } from '../design_system/category-image.ts';
 import { FeaturedCard, FEATURED_CARD_SECONDS } from './featured-card.tsx';
 import { TipCard } from './tip-card.tsx';
@@ -254,26 +255,45 @@ export function PublicMediaImage({
   fallback,
   className,
   loading = 'lazy',
-  previewWidth = 960
+  previewWidth = 960,
+  sizes,
+  priority,
+  showLoading
 }: {
   readonly src?: string | undefined;
   readonly alt: string;
   readonly fallback: ReactNode;
   readonly className?: string | undefined;
   readonly loading?: 'eager' | 'lazy';
-  readonly previewWidth?: 320 | 960 | 1600;
+  readonly previewWidth?: 160 | 320 | 960 | 1600;
+  readonly sizes?: string;
+  readonly priority?: boolean;
+  readonly showLoading?: boolean;
 }) {
-  const [failedUrl, setFailedUrl] = useState<string | undefined>();
+  const [status, setStatus] = useState<{ url: string; ready: boolean }>();
   const picture = useRef<HTMLImageElement>(null);
   let imageUrl = safePublicUrl(src);
+  let srcSet: string | undefined;
   if (imageUrl !== undefined && /^\/api\/v1\/public\/properties\/[a-f\d]{24}\/media\/[a-f\d]{24}\/content(?:\?|$)/u.test(imageUrl)) {
     const preview = new URL(imageUrl, 'http://sadat-real-estate.local');
-    preview.searchParams.set('width', String(previewWidth));
-    imageUrl = `${preview.pathname}${preview.search}`;
+    const variant = (width: number) => {
+      preview.searchParams.set('width', String(width));
+      return `${preview.pathname}${preview.search}`;
+    };
+    imageUrl = variant(previewWidth);
+    if (sizes && previewWidth >= 320) srcSet = [320, 960, 1600].filter(width => width <= previewWidth).map(width => `${variant(width)} ${width}w`).join(', ');
   }
-  useEffect(() => { const element = picture.current; if (imageUrl && element?.complete && element.currentSrc && element.naturalWidth === 0) setFailedUrl(imageUrl); }, [imageUrl]);
-  if (imageUrl === undefined || failedUrl === imageUrl) return <>{fallback}</>;
-  return <img ref={picture} className={className} src={imageUrl} alt={alt} decoding="async" loading={loading} onError={() => setFailedUrl(imageUrl)} />;
+  useEffect(() => {
+    const image = picture.current;
+    if (imageUrl && image?.complete && image.currentSrc) setStatus({ url: imageUrl, ready: image.naturalWidth > 0 });
+  }, [imageUrl]);
+  const ready = status?.url === imageUrl ? status?.ready : undefined;
+  if (imageUrl === undefined || ready === false) return <>{fallback}</>;
+  const imageSources = srcSet ? { srcSet, sizes } : canonicalImageSources(imageUrl, sizes);
+  return <>
+    {showLoading && !ready ? <span className="public-media-loading" aria-hidden="true" /> : null}
+    <img key={imageUrl} ref={picture} className={className} src={imageUrl} {...imageSources} alt={alt} decoding="async" loading={loading} {...(priority ? { fetchPriority: 'high' as const } : {})} data-media-loaded={showLoading && ready ? '' : undefined} onLoad={showLoading ? () => setStatus({ url: imageUrl, ready: true }) : undefined} onError={() => setStatus({ url: imageUrl, ready: false })} />
+  </>;
 }
 
 const PUBLIC_SITE_FOOTER_RESPONSIVE_CSS = `
@@ -450,13 +470,14 @@ function BannerMedia({
 }) {
   const [failed, setFailed] = useState(false);
   const fallbackHero = '/assets/canonical/public/home-hero-sadat-city.png';
-  const imageUrl = safePublicUrl(banner?.imageUrl ?? fallbackHero);
+  const imageUrl = (failed ? undefined : safePublicUrl(banner?.imageUrl)) ?? fallbackHero;
   const imageAlt = localizedText(banner?.altText, locale) ?? localizedText(banner?.title, locale) ?? copy.brand;
 
   return (
     <img
       className="public-homepage__hero-image"
-      src={failed || !imageUrl ? fallbackHero : imageUrl}
+      src={imageUrl}
+      {...canonicalImageSources(imageUrl)}
       alt={imageAlt}
       decoding="async"
       loading="eager"
@@ -579,9 +600,12 @@ function Hero({
   const activeIndex = selectedIndex < 0 ? 0 : selectedIndex;
   const banner = slides[activeIndex] ?? banners.find(item => item.presentation !== 'featured' && !item.key.startsWith('featured_') && !item.key.startsWith('banner-'));
   const imageKey = (item: PublicHomepageBanner | undefined) => item?.imageUrl ?? '';
-  // Keep URL-keyed image nodes mounted so no-store media is not requested again on every slide.
-  const media = [...new Map((slides.length ? slides : [banner]).map(item => [imageKey(item), item])).entries()];
-  const outgoingImage = useOutgoingSlide(imageKey(banner));
+  const activeImage = imageKey(banner);
+  const requestedBanner = slides.find(item => item.key === requestedKey);
+  // Keep loaded nodes for back navigation, without competing with the first image on initial render.
+  const media = [...new Map((slides.length ? slides : [banner]).map(item => [imageKey(item), item])).entries()]
+    .filter(([url]) => url === activeImage || (requestedBanner && url === imageKey(requestedBanner)) || ready.includes(url));
+  const outgoingImage = useOutgoingSlide(activeImage);
   const slideKeys = slides.map(item => item.key).join(',');
   useEffect(() => {
     if (!requestedKey) return;
@@ -624,7 +648,8 @@ function Hero({
       <div className="public-homepage__hero-visual">
       <div className="public-homepage__hero-picture">
       <div className="public-homepage__hero-media" aria-hidden={banner?.imageUrl === undefined ? undefined : true}>
-        {media.map(([url, item]) => <BannerMedia key={url} banner={url === imageKey(banner) ? banner : item} copy={copy} locale={locale} hidden={url !== imageKey(banner)} exiting={url === outgoingImage} onLoad={() => setReady(current => current.includes(url) ? current : [...current, url])} />)}
+        {!ready.includes(activeImage) ? <span className="public-media-loading" aria-hidden="true" /> : null}
+        {media.map(([url, item]) => <BannerMedia key={url} banner={url === activeImage ? banner : item} copy={copy} locale={locale} hidden={url !== activeImage} exiting={url === outgoingImage} onLoad={() => setReady(current => current.includes(url) ? current : [...current, url])} />)}
       </div>
       <div className="public-homepage__hero-shade" aria-hidden="true" />
 
@@ -731,7 +756,7 @@ function PropertyGrid({
             location={localizedText(property.locationName, locale)}
             source={<>{sourceName === undefined ? null : <span className="public-homepage__source-identity"><span className="public-homepage__source-logo"><PublicMediaImage src={property.sourceImageUrl} alt="" previewWidth={320} fallback={<span aria-hidden="true">{sourceName.trim().slice(0, 1)}</span>} /></span><span className="public-homepage__source-copy"><span>{sourceName}</span>{property.sourceType ? <small>{property.sourceType === 'developer_company' ? listingCopy.developerSource : property.sourceType === 'individual_broker' ? (locale === 'ar' ? 'مالك عقار' : 'Property owner') : listingCopy.brokerageSource}</small> : null}</span></span>}<PropertyProjectLabel name={property.projectName} url={property.projectUrl} locale={locale} /></>}
             features={features}
-            image={<PublicMediaImage src={property.imageUrl} alt={title} fallback={<span className="public-homepage__content-media-fallback" />} />}
+            image={<PublicMediaImage src={property.imageUrl} alt={title} sizes="(max-width: 700px) 94vw, (max-width: 1050px) 46vw, 400px" showLoading fallback={<span className="public-homepage__content-media-fallback" />} />}
             mediaOverlay={<PropertyViews count={property.viewCount} locale={locale} />}
             imageAlt={title}
             className="public-property-listing__card public-homepage__property-card"
@@ -812,7 +837,7 @@ function HomepageCategoryRail({
   const allPropertiesTitle = locale === 'ar' ? '\u0639\u0631\u0636 \u0627\u0644\u0643\u0644' :'View all';
   const renderCategory = (category: PublicHomepageCategory) => (
     <a className="public-homepage__category-card" href={`/properties?${category.kind === 'category' ? 'propertyCategoryId' : 'propertyTypeId'}=${encodeURIComponent(category.id)}&lang=${locale}`} key={category.id}>
-      <PublicMediaImage className="public-homepage__category-image" src={categoryImageUrl(category.imageUrl)} alt="" fallback={<PublicCategoryGlyph slug={category.slug} />} />
+      <PublicMediaImage className="public-homepage__category-image" src={categoryImageUrl(category.imageUrl)} alt="" sizes="160px" fallback={<PublicCategoryGlyph slug={category.slug} />} />
       <strong>{localizedText(category.name, locale) ?? category.slug}</strong>
       <small>{new Intl.NumberFormat(locale).format(category.propertyCount)} {allPropertiesLabel}</small>
     </a>

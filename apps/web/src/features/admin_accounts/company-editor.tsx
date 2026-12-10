@@ -6,7 +6,7 @@ import type { SupportedLocale } from '@sadat-real-estate/contracts';
 import { Button } from '../design_system/index.ts';
 import type { AdminAccountsAuthorizationSource } from './data.ts';
 import './company-editor.css';
-import { CompanyPhoto } from './company-photo.tsx';
+import { CompanyPhoto } from '../design_system/company-photo.tsx';
 import { createSessionClient } from '../contracts/session-client.ts';
 
 const schema = z.object({ coverFit: z.enum(['cover', 'contain']).optional(), id: z.string(), slug: z.string(), version: z.number(), name: z.object({ ar: z.string().optional(), en: z.string().optional() }), description: z.object({ ar: z.string().optional(), en: z.string().optional() }), imageUrl: z.string().nullable(), logoUrl: z.string().nullable().optional(), status: z.string() });

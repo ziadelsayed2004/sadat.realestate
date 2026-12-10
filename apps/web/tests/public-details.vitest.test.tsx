@@ -337,11 +337,34 @@ describe('public property details', () => {
     fireEvent.click(open);
     const dialog = screen.getByRole('dialog', { name: copy.galleryTitle });
     expect(dialog.querySelector('img')).toHaveAttribute('src', '/front.jpg');
-    fireEvent.click(dialog.querySelectorAll('button')[2]!);
+    fireEvent.click(within(dialog).getByRole('button', { name: copy.nextMedia }));
     expect(dialog.querySelector('img')).toHaveAttribute('src', '/second.jpg');
     fireEvent.click(screen.getByRole('button', { name: copy.close }));
     expect(screen.queryByRole('dialog', { name: copy.galleryTitle })).not.toBeInTheDocument();
     expect(open).toHaveFocus();
+  });
+
+  it.each(['ar', 'en'] as const)('uses logical gallery navigation and keeps the media kinds accessible in %s', locale => {
+    const copy = getPublicPropertyDetailsCopy(locale);
+    const media = [
+      { ...detailsData.media[0]!, imageUrl: '/front.jpg' },
+      { ...detailsData.media[0]!, id: relatedId, imageUrl: '/second.jpg', isCover: false },
+      { ...detailsData.media[0]!, id: projectId, kind: 'floor_plan' as const, detectedMime: 'application/pdf' as const, imageUrl: '/plan.pdf', originalFilename: 'plan.pdf', isCover: false }
+    ];
+    const result = renderWithLocale(<PublicPropertyDetails locale={locale} url={`/properties/published-home?lang=${locale}`} initialData={{ ...detailsData, media }} />, { locale });
+    const gallery = within(result.container.querySelector<HTMLElement>('[data-gallery]')!);
+    const previous = gallery.getByRole('button', { name: copy.previousMedia });
+    const next = gallery.getByRole('button', { name: copy.nextMedia });
+    expect(previous).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.keyDown(next, { key: locale === 'ar' ? 'ArrowLeft' : 'ArrowRight' });
+    expect(gallery.getByRole('img', { name: copy.mediaItem(2) })).toHaveAttribute('src', '/second.jpg');
+    expect(gallery.getByText(copy.mediaPosition(2, 3))).toBeInTheDocument();
+    fireEvent.keyDown(next, { key: 'End' });
+    expect(next).toHaveAttribute('aria-disabled', 'true');
+    const plan = gallery.getByRole('link', { name: locale === 'ar' ? 'فتح أو تنزيل المخطط (PDF)' : 'Open or download floor plan (PDF)' });
+    expect(plan).toHaveAttribute('href', '/plan.pdf');
+    fireEvent.keyDown(plan, { key: 'Home' });
+    expect(gallery.getByRole('img', { name: copy.mediaItem(1) })).toHaveAttribute('src', '/front.jpg');
   });
 
   it('preserves dollars on a million-dollar property instead of labelling them as Egyptian pounds', () => {

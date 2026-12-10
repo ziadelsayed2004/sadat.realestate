@@ -1,6 +1,25 @@
 import { expect, test } from '@playwright/test';
 import { routePublicHomepageApi } from './public-fixtures';
 
+test('desktop navigation stays on one row at the compact header widths', async ({ page }, info) => {
+  test.skip(!info.project.name.startsWith('desktop-'), 'Use the two desktop language directions.');
+  const locale = info.project.name.endsWith('-en') ? 'en' : 'ar';
+  await routePublicHomepageApi(page);
+  await page.goto(`/?lang=${locale}`);
+  await page.evaluate(() => document.fonts.ready);
+  const navigation = page.locator('#public-site-navigation');
+  for (const width of [1051, 1101, 1152, 1280, 1366]) {
+    await page.setViewportSize({ width, height: 800 });
+    const fits = await navigation.evaluate(element => {
+      const links = Array.from(element.querySelectorAll(':scope > a'), link => link.getBoundingClientRect());
+      const bounds = element.getBoundingClientRect();
+      const center = (link: DOMRect) => link.top + link.height / 2;
+      return links.length === 7 && links.every(link => link.left >= bounds.left - 1 && link.right <= bounds.right + 1 && Math.abs(center(link) - center(links[0]!)) < 1);
+    });
+    expect(fits, `Header layout at ${width}px in ${locale}`).toBe(true);
+  }
+});
+
 test('category labels wrap inside their cards in English and Arabic', async ({ page }) => {
   const locale = test.info().project.name.endsWith('-en') ? 'en' : 'ar';
   await routePublicHomepageApi(page);

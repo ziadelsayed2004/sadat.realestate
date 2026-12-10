@@ -79,6 +79,8 @@ interface PayloadReadResult {
 
 const SAFE_RETRY_METHODS = new Set<HttpMethod>(['GET', 'HEAD', 'OPTIONS']);
 const RETRYABLE_STATUS_CODES = new Set([408, 425, 429, 500, 502, 503, 504]);
+const READ_ATTEMPT_TIMEOUT_MS = 5_000;
+const READ_DEADLINE_MS = 12_000;
 const DEFAULT_RETRY: ResolvedRetryOptions = {
   maxAttempts: 3,
   baseDelayMs: 250,
@@ -342,15 +344,20 @@ export class ApiClient {
     }
 
     const retry = resolveRetryOptions({ ...this.defaultRetry, ...(options.retry ?? {}) });
+    const isRead = SAFE_RETRY_METHODS.has(method);
+    const timeoutMs = options.timeoutMs ?? (isRead ? READ_ATTEMPT_TIMEOUT_MS : 120_000);
+    if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000) throw new ApiClientError('Invalid request timeout.', { code: 'CONFIGURATION_ERROR' });
+    const deadline = isRead ? performance.now() + Math.max(READ_DEADLINE_MS, timeoutMs) : Infinity;
     for (let attempt = 1; attempt <= retry.maxAttempts; attempt += 1) {
       throwIfAborted(options.signal);
-      const timeoutMs = options.timeoutMs ?? (SAFE_RETRY_METHODS.has(method) ? 20_000 : 120_000);
-      if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 300_000) throw new ApiClientError('Invalid request timeout.', { code: 'CONFIGURATION_ERROR' });
+      const remainingMs = deadline - performance.now();
+      if (remainingMs <= 0) throw new ApiClientError('The API request timed out.', { code: 'NETWORK_ERROR', requestId });
       const controller = new AbortController();
       let timedOut = false;
+      let retryAfterMs = 0;
       const cancel = () => controller.abort(options.signal?.reason);
       options.signal?.addEventListener('abort', cancel, { once: true });
-      const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+      const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, Math.min(timeoutMs, remainingMs));
       init.signal = controller.signal;
       try {
         const response = await this.fetcher(url, init);
@@ -358,14 +365,11 @@ export class ApiClient {
         // A stalled response body is a transport timeout too, not invalid JSON.
         if (controller.signal.aborted) throw controller.signal.reason;
         if (!response.ok) {
-          const error = httpError(response, read.payload, read.parseError, requestId);
-          if (attempt < retry.maxAttempts && canRetry(error, method, retry)) {
-            const retryAfter = Number(response.headers.get('retry-after'));
-            clearTimeout(timeout);
-            await waitForRetry(Math.max(retryDelay(attempt, retry), Number.isFinite(retryAfter) ? Math.min(60_000, retryAfter * 1000) : 0), options.signal);
-            continue;
+          const retryAfter = response.headers.get('retry-after');
+          if (retryAfter) {
+            retryAfterMs = /^\d+$/u.test(retryAfter) ? Number(retryAfter) * 1000 : Math.max(0, Date.parse(retryAfter) - Date.now()) || 0;
           }
-          throw error;
+          throw httpError(response, read.payload, read.parseError, requestId);
         }
         if (read.parseError !== undefined) throw invalidResponseError(requestId, read.parseError);
 
@@ -375,7 +379,7 @@ export class ApiClient {
         } catch (error) {
           throw invalidResponseError(requestId, error);
         }
-        if (typeof window !== 'undefined' && !SAFE_RETRY_METHODS.has(method) && normalizedRoutePath(path).startsWith('/admin/')) {
+        if (typeof window !== 'undefined' && !isRead && normalizedRoutePath(path).startsWith('/admin/')) {
           window.dispatchEvent(new Event('sadat-admin-attention-refresh'));
         }
         return {
@@ -390,7 +394,9 @@ export class ApiClient {
           ? new ApiClientError('The API request timed out.', { code: 'NETWORK_ERROR', requestId, cause: error })
           : normalizeThrownError(error, options.signal, requestId);
         if (attempt < retry.maxAttempts && canRetry(clientError, method, retry)) {
-          await waitForRetry(retryDelay(attempt, retry), options.signal);
+          const delay = Math.max(retryDelay(attempt, retry), Math.min(retryAfterMs, 60_000));
+          if (performance.now() + delay >= deadline) throw clientError;
+          await waitForRetry(delay, options.signal);
           continue;
         }
         throw clientError;

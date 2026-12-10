@@ -107,9 +107,13 @@ test('review, submit, under-review, and tracking states remain API-backed across
   let navigations = 0;
   page.on('request', request => { if (request.isNavigationRequest() && request.resourceType() === 'document' && request.frame() === page.mainFrame()) navigations += 1; });
   await page.locator('[data-testid="provider-review-submit"]').click();
+  await expect(page).toHaveURL(new RegExp(`/\\?lang=${locale}$`));
+  const submissionNotice = page.locator('.public-homepage__request-success');
+  await expect(submissionNotice).toBeVisible();
+  expect(navigations).toBe(1);
+  await submissionNotice.locator(`a[href="/provider-application/status?lang=${locale}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/provider-application/status\\?lang=${locale}$`));
   await expect(page.locator('[data-testid="provider-review"]')).toHaveAttribute('data-screen-id', 'AUTH-14');
-  expect(navigations).toBe(0);
   await page.reload();
   await expect(page.locator('[data-testid="provider-review"]')).toHaveAttribute('data-screen-id', 'AUTH-14');
   if (process.env.AUTH_LANE_SEMANTIC_ONLY !== '1') {
@@ -131,11 +135,11 @@ test('review, submit, under-review, and tracking states remain API-backed across
   await page.goto(`/provider/properties/new/basic?lang=${locale}`);
   await expect(page.locator('[data-provider-status="pending_review"]')).toBeVisible();
   await expect(page.locator('[data-provider-nav="addProperty"]')).toHaveCount(0);
-  if (await page.locator('.provider-dashboard__menu-button').isVisible()) await page.locator('.provider-dashboard__menu-button').click();
+  const closedNavigationToggle = page.locator('.provider-dashboard__menu-button[aria-expanded="false"]');
+  if (await closedNavigationToggle.isVisible()) await closedNavigationToggle.click();
   await expect(page.locator('[data-provider-nav="userGuide"]')).toBeVisible();
   current = application('approved');
   await page.goto(`/provider?lang=${locale}`);
-  if (await page.locator('.provider-dashboard__menu-button').isVisible()) await page.locator('.provider-dashboard__menu-button').click();
   await expect(page.locator('[data-provider-nav="addProperty"]')).toHaveCount(1);
   await expect(page.locator('a.provider-dashboard__primary-action[href^="/provider/properties/new/basic"]')).toBeVisible();
 });

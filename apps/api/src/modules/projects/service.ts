@@ -143,14 +143,16 @@ export function createProjectService(dependencies: { repository: ProjectReposito
     async create(claims: AccessTokenClaims, input: ProjectCreate, context: ProjectMutationContext): Promise<ProjectData> {
       await provider(claims);
       const parsed = projectCreateSchema.parse(input);
+      if (parsed.organizationId !== undefined) throw new ProjectServiceError('PROJECT_FORBIDDEN');
       await validateImage(parsed.imageUrl, claims.sub);
-      const result = await dependencies.repository.create({ project: { providerId: claims.sub, name: parsed.name, slug: parsed.slug ?? generateIdentifier('project', parsed.name), ...(parsed.description ? { description: parsed.description } : {}), ...(parsed.imageFit ? { imageFit: parsed.imageFit } : {}), ...(parsed.imageUrl ? { imageUrl: parsed.imageUrl } : {}), ...(parsed.locationId ? { locationId: parsed.locationId } : {}), ...(parsed.organizationId ? { organizationId: parsed.organizationId } : {}), ...(parsed.website ? { website: parsed.website } : {}), status: 'draft' }, metadata: metadata(claims.sub, parsed.reason, context) });
+      const result = await dependencies.repository.create({ project: { providerId: claims.sub, name: parsed.name, slug: parsed.slug ?? generateIdentifier('project', parsed.name), ...(parsed.description ? { description: parsed.description } : {}), ...(parsed.imageFit ? { imageFit: parsed.imageFit } : {}), ...(parsed.imageUrl ? { imageUrl: parsed.imageUrl } : {}), ...(parsed.locationId ? { locationId: parsed.locationId } : {}), ...(parsed.website ? { website: parsed.website } : {}), status: 'draft' }, metadata: metadata(claims.sub, parsed.reason, context) });
       return data(write(result));
     },
     async update(claims: AccessTokenClaims, id: string, input: ProjectPatch, context: ProjectMutationContext): Promise<ProjectData> {
       await provider(claims);
       projectObjectIdSchema.parse(id);
       const parsed = projectPatchSchema.parse(input);
+      if (parsed.organizationId !== undefined) throw new ProjectServiceError('PROJECT_FORBIDDEN');
       const before = await dependencies.repository.findById(claims.sub, id);
       if (!before) throw new ProjectServiceError('PROJECT_NOT_FOUND');
       if (!['draft', 'needs_changes'].includes(before.status)) throw new ProjectServiceError('PROJECT_TRANSITION_INVALID');
@@ -160,7 +162,6 @@ export function createProjectService(dependencies: { repository: ProjectReposito
       if (parsed.slug !== undefined) changes.slug = parsed.slug;
       if (parsed.description !== undefined) changes.description = parsed.description;
       if (parsed.locationId !== undefined) changes.locationId = parsed.locationId;
-      if (parsed.organizationId !== undefined) changes.organizationId = parsed.organizationId;
       if (parsed.website !== undefined) changes.website = parsed.website;
       if (parsed.imageUrl !== undefined) {
         if (parsed.imageUrl !== before.imageUrl) await validateImage(parsed.imageUrl, claims.sub);

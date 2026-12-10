@@ -78,6 +78,28 @@ async function routeAdvertisingApi(page: import('@playwright/test').Page): Promi
   });
 }
 
+test('keeps long advertising history notes inside the mobile detail card', async ({ page }, info) => {
+  test.skip(!info.project.name.startsWith('mobile-'));
+  const locale = localeForProject();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await routeSession(page);
+  const request = advertisingRequest('waiting_payment');
+  const reason = locale === 'ar' ? 'تم قبول العرض، ويجري انتظار إثبات الدفع قبل تحديد موعد نشر الإعلان.' : 'The quote has been accepted and the advertisement will be scheduled after payment confirmation.';
+  await page.route(`**/api/v1/provider/ads/${REQUEST_ID}`, route => route.fulfill({
+    json: { data: { ...request, history: [{ ...request.history[0], reason }] }, meta: { requestId: 'advertising-history-mobile' } }
+  }));
+
+  await page.goto(`/provider/ads/${REQUEST_ID}?lang=${locale}`);
+  const note = page.getByText(reason, { exact: true });
+  await expect(note).toBeVisible();
+  const fits = await note.evaluate(element => {
+    const card = element.closest('section')!.getBoundingClientRect();
+    const bounds = element.getBoundingClientRect();
+    return document.documentElement.scrollWidth <= innerWidth && bounds.left >= card.left && bounds.right <= card.right;
+  });
+  expect(fits).toBe(true);
+});
+
 test('approved payment shows success while the advertisement awaits scheduling', async ({ page }, testInfo) => {
   const locale = localeForProject();
   const copy = getProviderAdvertisingCopy(locale);

@@ -112,15 +112,25 @@ function createRateLimitMiddleware(options: RateLimitOptions): RequestHandler {
       next();
       return;
     }
-    const now = Date.now();
+    const now = performance.now();
+    // New buckets are appended in expiry order. Reclaim expired entries with
+    // bounded work per request, including for clients that never return.
+    let expired = 0;
+    for (const [key, bucket] of buckets) {
+      if (expired === 64 || bucket.resetAt > now) break;
+      buckets.delete(key);
+      expired += 1;
+    }
     const mediaRead = ['GET', 'HEAD'].includes(request.method) && /\/(?:media\/[^/]+\/content|organization-photos\/[^/]+|taxonomy-photos\/[^/]+|article-photos\/[^/]+)(?:\?|$)/u.test(request.path);
     const key = `${mediaRead ? 'media' : 'api'}:${request.ip || request.socket.remoteAddress || 'unknown'}`;
     const current = buckets.get(key);
-    const bucket = !current || current.resetAt <= now
-      ? { count: 0, resetAt: now + options.windowMs }
-      : current;
+    let bucket = current;
+    if (!bucket || bucket.resetAt <= now) {
+      if (bucket) buckets.delete(key);
+      bucket = { count: 0, resetAt: now + options.windowMs };
+      buckets.set(key, bucket);
+    }
     bucket.count += 1;
-    buckets.set(key, bucket);
     response.setHeader('RateLimit-Limit', String(options.max));
     response.setHeader('RateLimit-Remaining', String(Math.max(0, options.max - bucket.count)));
     response.setHeader('RateLimit-Reset', String(Math.ceil((bucket.resetAt - now) / 1000)));

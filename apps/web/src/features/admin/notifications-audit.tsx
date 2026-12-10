@@ -9,6 +9,7 @@ import {
 } from '@sadat-real-estate/contracts';
 import { ApiClientError } from '../contracts/index.ts';
 import { Button, Pagination, StateMessage } from '../design_system/index.ts';
+import { csvCell } from '../design_system/csv.ts';
 import { localizedText } from '../public/model.ts';
 import type { RouteSession } from '../routing/index.ts';
 import { AdminNavigation } from './overview.tsx';
@@ -260,8 +261,7 @@ function AuditMetricStrip({ locale, data }: { readonly locale: SupportedLocale; 
 }
 
 function exportAuditPage(data: AdminAuditLogPage): void {
-  const escape = (value: string | null | undefined): string => `"${(value ?? '').replaceAll('"', '""')}"`;
-  const rows = data.items.map(item => [item.createdAt, item.actorType, item.actorId, item.actorDisplayName, item.actorEmail, item.targetType, item.targetId, item.action, item.reason].map(escape).join(','));
+  const rows = data.items.map(item => [item.createdAt, item.actorType, item.actorId, item.actorDisplayName, item.actorEmail, item.targetType, item.targetId, item.action, item.reason].map(value => csvCell(value ?? '')).join(','));
   const csv = ['date,actorType,actorId,actorDisplayName,actorEmail,targetType,targetId,action,reason', ...rows].join('\r\n');
   const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');

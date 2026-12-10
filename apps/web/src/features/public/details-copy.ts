@@ -19,6 +19,9 @@ export interface PublicPropertyDetailsCopy {
   readonly mediaUnavailable: string;
   readonly videoUnavailable: string;
   readonly mediaItem: (position: number) => string;
+  readonly mediaPosition: (position: number, total: number) => string;
+  readonly previousMedia: string;
+  readonly nextMedia: string;
   readonly openImage: string;
   readonly sourceTitle: string;
   readonly publishedSource: string;
@@ -110,6 +113,9 @@ const copyByLocale: Readonly<Record<SupportedLocale, PublicPropertyDetailsCopy>>
     mediaUnavailable: 'لا تتوفر وسائط عامة لهذا العقار حالياً.',
     videoUnavailable: 'تعذر تشغيل الفيديو. جرّب متصفحاً آخر أو تواصل للاستفسار عن العقار.' ,
     mediaItem: position => `الوسائط ${position}`,
+    mediaPosition: (position, total) => `${position} من ${total}`,
+    previousMedia: 'الوسائط السابقة',
+    nextMedia: 'الوسائط التالية',
     openImage: 'فتح الصورة بالحجم الكامل',
     sourceTitle: 'مصدر هذا العقار',
     publishedSource: 'مصدر منشور معتمد',
@@ -203,6 +209,9 @@ const copyByLocale: Readonly<Record<SupportedLocale, PublicPropertyDetailsCopy>>
     mediaUnavailable: 'No public media is available for this property yet.',
     videoUnavailable: 'Unable to play this video. Try another browser or contact us about the property.',
     mediaItem: position => `Media item ${position}`,
+    mediaPosition: (position, total) => `${position} of ${total}`,
+    previousMedia: 'Previous media',
+    nextMedia: 'Next media',
     openImage: 'Open full image',
     sourceTitle: 'Property source',
     publishedSource: 'Approved published source',

@@ -58,6 +58,12 @@ try {
   assert.equal(stale.kind, 'version_conflict');
   assert.equal((await models.PropertyMedia.findById(first.id).lean()).isCover, true);
   const items = [{ mediaId: first.id, sortOrder: 1, isCover: false }, { mediaId: second.id, sortOrder: 0, isCover: true }];
+  // An owner mutation authorized before publication must still be editable at the write.
+  const providerMutation = { ...owner, metadata: { ...metadata, actorType: 'provider', actorId: owner.providerId } };
+  assert.equal((await repository.markDeleted({ ...providerMutation, mediaId: first.id })).kind, 'version_conflict');
+  assert.equal((await repository.reorder({ ...providerMutation, expectedVersion: 2, changes: { version: 2, reason: metadata.reason, items } }))[0].kind, 'version_conflict');
+  assert.equal((await models.PropertyMedia.findById(first.id).lean()).active, true);
+  assert.equal((await saved()).imageUrl, coverUrl(first.id));
   assert.equal((await repository.reorder({ ...owner, expectedVersion: 999, changes: { version: 999, reason: metadata.reason, items } }))[0].kind, 'version_conflict');
   await repository.reorder({ ...owner, expectedVersion: 2, changes: { version: 2, reason: metadata.reason, items } });
   assert.equal((await models.PropertyMedia.findById(legacy._id).lean()).isCover, false);
