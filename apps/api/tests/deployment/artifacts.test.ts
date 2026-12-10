@@ -32,6 +32,17 @@ test('native MongoDB and Nginx artifacts use loopback boundaries and an authenti
   assert.doesNotMatch(nginx, /PRIVATE_DOWNLOAD_SIGNING_SECRET|SMTP_PASSWORD/);
 });
 
+test('native Nginx access logs omit signed download queries and referrers on every listener', async () => {
+  for (const [template, listeners] of [['elsadatrealestate.conf', 3], ['elsadatrealestate-http.conf', 1]] as const) {
+    const nginx = await fs.readFile(path.join(repositoryRoot, 'deploy/nginx', template), 'utf8');
+    const format = /^log_format elsadat_path_only\s+([\s\S]+?);/mu.exec(nginx)?.[1];
+    assert.ok(format);
+    assert.match(format, /\$request_method \$uri \$server_protocol/);
+    assert.doesNotMatch(format, /\$(?:request\b|request_uri\b|args\b|arg_\w+|query_string\b|http_referer\b)/);
+    assert.equal([...nginx.matchAll(/^\s+access_log \/var\/log\/nginx\/access\.log elsadat_path_only;$/gmu)].length, listeners);
+  }
+});
+
 test('real launch is backup-gated and preview demo installation is explicitly guarded', async () => {
   const manage = await fs.readFile(path.join(repositoryRoot, 'deploy/native/manage-production.sh'), 'utf8');
   const legacyDemo = await fs.readFile(path.join(repositoryRoot, 'deploy/native/update-and-install-demo.sh'), 'utf8');

@@ -9,7 +9,7 @@ import { createProviderAuthMiddleware } from '../provider/auth.js';
 import { PropertyMediaServiceError, type MediaMutationContext, type PropertyMediaService } from './service.js';
 import { pipeline } from 'node:stream/promises';
 import { mediaByteRange, type PropertyMediaContentReader } from './content.js';
-import { IMAGE_PREVIEW_WIDTHS, imagePreview, previewContentEtag, type ImagePreviewWidth } from './image-preview.js';
+import { IMAGE_PREVIEW_WIDTHS, ImagePreviewBusyError, imagePreview, previewContentEtag, type ImagePreviewWidth } from './image-preview.js';
 
 export const PROPERTY_MEDIA_ROUTE_DEFINITIONS = [
   { method: 'GET', path: '/api/v1/admin/properties/:propertyId/media/:assetId/content', operationId: 'getAdminPropertyMediaContent' },
@@ -38,7 +38,10 @@ function revalidateContent(request: Request, response: Response, etag: string | 
   return false;
 }
 async function sendPreview(request: Request, response: Response, media: NonNullable<Awaited<ReturnType<PropertyMediaContentReader>>>, width: ImagePreviewWidth): Promise<void> {
-  const bytes = await imagePreview(media.open, width, media.etag);
+  const bytes = await imagePreview(media.open, width, media.etag).catch(error => {
+    if (error instanceof ImagePreviewBusyError) response.setHeader('Retry-After', '1');
+    throw error;
+  });
   response.type('image/webp').setHeader('Content-Length', bytes.length);
   response.setHeader('X-Content-Type-Options', 'nosniff');
   if (request.method === 'HEAD') response.end();

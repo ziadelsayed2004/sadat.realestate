@@ -6,6 +6,7 @@ import type {
   OtpRoleType
 } from '@sadat-real-estate/contracts';
 import type { IdentityModels } from '../identity/models.js';
+import type { PrivacySecuritySettingsReader } from '../settings/privacy-security-policy.js';
 import type { AuthModels } from './models.js';
 
 export interface AuthAccount {
@@ -25,6 +26,7 @@ export interface CreateSessionInput {
   userId: string;
   tokenHash: string;
   expiresAt: Date;
+  authenticatedAt: Date;
   authenticationMethod: 'password' | 'otp' | 'mfa';
 }
 
@@ -36,7 +38,7 @@ export interface RotateSessionInput {
 }
 
 export type SessionRotationResult =
-  | { kind: 'rotated'; account: AuthAccount; sessionId: string; authenticationMethod: 'password' | 'otp' | 'mfa' }
+  | { kind: 'rotated'; account: AuthAccount; sessionId: string; authenticationMethod: 'password' | 'otp' | 'mfa'; authenticatedAt?: Date }
   | { kind: 'invalid' }
   | { kind: 'reuse_detected' }
   | { kind: 'rotation_conflict' }
@@ -142,6 +144,7 @@ interface LeanSession {
   _id: Types.ObjectId;
   userId: Types.ObjectId;
   expiresAt: Date;
+  authenticatedAt?: Date;
   revokedAt?: Date;
   replacedBySessionId?: Types.ObjectId;
   authenticationMethod?: 'password' | 'otp' | 'mfa';
@@ -174,7 +177,8 @@ function sessionEligible(account: AuthAccount): boolean {
 
 export function createMongooseAuthRepository(
   identityModels: IdentityModels,
-  authModels: AuthModels
+  authModels: AuthModels,
+  privacySecurity?: PrivacySecuritySettingsReader
 ): AuthRepository {
   const { User, Session } = identityModels;
   const { AdminCredential } = authModels;
@@ -307,6 +311,7 @@ export function createMongooseAuthRepository(
         userId: new Types.ObjectId(input.userId),
         tokenHash: input.tokenHash,
         expiresAt: input.expiresAt,
+        authenticatedAt: input.authenticatedAt,
         authenticationMethod: input.authenticationMethod
       });
       await User.updateOne({ _id: session.userId, roleType: 'admin', status: 'verified', deletedAt: null },
@@ -316,7 +321,7 @@ export function createMongooseAuthRepository(
 
     async rotateSession(input) {
       const current = await Session.findOne({ tokenHash: input.currentTokenHash })
-        .select('+tokenHash _id userId expiresAt revokedAt replacedBySessionId authenticationMethod')
+        .select('+tokenHash _id userId expiresAt authenticatedAt revokedAt replacedBySessionId authenticationMethod')
         .lean<LeanSession>()
         .exec();
       if (!current) return { kind: 'invalid' };
@@ -349,12 +354,27 @@ export function createMongooseAuthRepository(
         return { kind: 'account_not_active' };
       }
 
+      const authenticatedAt = current.authenticatedAt instanceof Date && Number.isFinite(current.authenticatedAt.getTime())
+        ? current.authenticatedAt : undefined;
+      if (account.roleType === 'admin' && privacySecurity) {
+        const { adminSessionTimeoutMinutes } = await privacySecurity.read();
+        if (adminSessionTimeoutMinutes !== undefined) {
+          // Legacy refresh records have no authoritative initial authentication time.
+          const now = input.now.getTime();
+          if (!authenticatedAt || authenticatedAt.getTime() > now ||
+            (Math.floor(authenticatedAt.getTime() / 1_000) + adminSessionTimeoutMinutes * 60) * 1_000 <= now) {
+            return { kind: 'invalid' };
+          }
+        }
+      }
+
       const replacementId = new Types.ObjectId();
       await Session.create({
         _id: replacementId,
         userId: current.userId,
         tokenHash: input.replacementTokenHash,
         expiresAt: input.replacementExpiresAt,
+        ...(authenticatedAt ? { authenticatedAt } : {}),
         authenticationMethod: current.authenticationMethod ?? 'password'
       });
       const rotation = await Session.updateOne(
@@ -381,7 +401,8 @@ export function createMongooseAuthRepository(
         kind: 'rotated',
         account,
         sessionId: replacementId.toHexString(),
-        authenticationMethod: current.authenticationMethod ?? 'password'
+        authenticationMethod: current.authenticationMethod ?? 'password',
+        ...(authenticatedAt ? { authenticatedAt } : {})
       };
     },
 

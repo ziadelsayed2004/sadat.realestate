@@ -121,6 +121,24 @@ SMOKE_BASE_URL=https://elsadatrealestate.com npm run production:smoke
 
 The final Nginx configuration redirects `www`, keeps `/api/v1` unchanged, and proxies only to loopback API/Web processes.
 
+The HTTPS template logs request paths without query strings or referrers to keep signed document links out of the access log. The application update leaves the installed Nginx site file in place. On a server using the repository's HTTPS template, run this from the updated checkout to activate the logging change. If the site file has custom directives, merge the template's logging directives into that file before validating and reloading.
+
+```bash
+sudo bash <<'NGINX_UPDATE'
+set -euo pipefail
+site=/etc/nginx/sites-available/elsadatrealestate.conf
+backup=$(mktemp)
+cp --preserve=mode,ownership "$site" "$backup"
+if ! install -m 0644 deploy/nginx/elsadatrealestate.conf "$site" ||
+   ! nginx -t || ! systemctl reload nginx; then
+    cp --preserve=mode,ownership "$backup" "$site"
+    rm -f -- "$backup"
+    exit 1
+fi
+rm -f -- "$backup"
+NGINX_UPDATE
+```
+
 ## 7. SMTP and real OTP
 
 Load the environment without echoing it:

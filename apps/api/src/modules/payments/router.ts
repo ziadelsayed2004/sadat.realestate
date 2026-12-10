@@ -6,6 +6,7 @@ import { toSuccessResponse } from '../contracts/response.js';
 import { getRequestContext } from '../observability/context.js';
 import { createAdminRbacAuthMiddleware } from '../rbac/auth.js';
 import { createProviderAuthMiddleware } from '../provider/auth.js';
+import { createAuthenticatedRateLimit } from '../security/rate-limit.js';
 import { PaymentProofServiceError, type PaymentProofServiceDependencies, createPaymentProofService } from './service.js';
 
 export const PAYMENT_ROUTE_DEFINITIONS = [
@@ -107,36 +108,13 @@ function objectIdPath(value: string | string[] | undefined): string {
   return normalized;
 }
 
-function createAuthenticatedRateLimit(options: { windowMs: number; max: number }) {
-  const buckets = new Map<string, { count: number; resetAt: number }>();
-  return (_request: Request, response: Response, next: () => void) => {
-    const key = claims(response).sub;
-    const now = Date.now();
-    const current = buckets.get(key);
-    const bucket = !current || current.resetAt <= now
-      ? { count: 0, resetAt: now + options.windowMs }
-      : current;
-    bucket.count += 1;
-    buckets.set(key, bucket);
-    if (bucket.count > options.max) {
-      response.setHeader('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1_000)));
-      const result = toApiErrorResponse(
-        new ApiContractError('RATE_LIMITED', 'errors.rateLimited', 429),
-        getRequestContext()?.requestId ?? 'unknown-request'
-      );
-      response.status(result.statusCode).json(result.body);
-      return;
-    }
-    next();
-  };
-}
-
 export function createPaymentProofRouter(dependencies: PaymentProofRouterDependencies): Router {
   const router = Router();
   const providerAuth = createProviderAuthMiddleware(dependencies.accessTokens);
   const adminAuth = createAdminRbacAuthMiddleware(dependencies.accessTokens);
   const uploadRateLimit = createAuthenticatedRateLimit(
-    dependencies.uploadRateLimit ?? { windowMs: 60_000, max: 20 }
+    dependencies.uploadRateLimit ?? { windowMs: 60_000, max: 20 },
+    response => claims(response).sub
   );
   router.use((_request, response, next) => {
     response.setHeader('Cache-Control', 'no-store');

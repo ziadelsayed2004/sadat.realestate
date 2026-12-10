@@ -22,6 +22,7 @@ export type UploadServiceErrorCode =
   | 'DOCUMENT_REPLACEMENT_LIMIT'
   | 'DOCUMENT_CONCURRENT_UPLOAD'
   | 'DOCUMENT_NOT_FOUND'
+  | 'DOCUMENT_NOT_EDITABLE'
   | 'DOCUMENT_NOT_CLEAN'
   | 'DOCUMENT_REVIEW_FORBIDDEN'
   | 'INVALID_DOWNLOAD_GRANT'
@@ -322,11 +323,10 @@ export function createProviderDocumentService(
       if (application.status !== 'draft' && application.status !== 'needs_information') {
         throw new UploadServiceError('PROVIDER_APPLICATION_NOT_EDITABLE');
       }
-      const current = await dependencies.repository.findOwned(ownerId, documentId);
-      if (!current) throw new UploadServiceError('DOCUMENT_NOT_FOUND');
       const deleted = await dependencies.repository.markDeleted(ownerId, documentId, now());
-      if (!deleted) throw new UploadServiceError('DOCUMENT_NOT_FOUND');
-      await dependencies.storage.deletePrivate(current.storageKey);
+      if (deleted.kind === 'not_found') throw new UploadServiceError('DOCUMENT_NOT_FOUND');
+      if (deleted.kind === 'conflict') throw new UploadServiceError('DOCUMENT_NOT_EDITABLE');
+      await dependencies.storage.deletePrivate(deleted.storageKey);
       return { documentId, deleted: true };
     }
   };

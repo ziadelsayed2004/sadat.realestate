@@ -39,12 +39,12 @@ export function createAuthRuntime(
 ): AuthRouterDependencies {
   const identityModels = createIdentityModels(connection);
   const authModels = createAuthModels(connection);
-  const repository = createMongooseAuthRepository(identityModels, authModels);
+  const privacySecurity = createMongoosePrivacySecuritySettingsReader(connection);
+  const repository = createMongooseAuthRepository(identityModels, authModels, privacySecurity);
   const accessTokens = createHmacAccessTokenService(
     environment.accessTokenSecret,
     environment.accessTokenTtlSeconds
   );
-  const privacySecurity = createMongoosePrivacySecuritySettingsReader(connection);
   registerAdminPrivacySecurityPolicy(accessTokens, privacySecurity);
   const service = createAuthService({
     repository,

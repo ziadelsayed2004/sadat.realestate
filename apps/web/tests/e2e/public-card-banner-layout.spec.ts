@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { PUBLIC_PROPERTY_COMPARISON_FIELDS } from '@sadat-real-estate/contracts';
-import { routePublicHomepageApi, routePublicPropertyListApi } from './public-fixtures.ts';
+import { publicHomepageFixture, routePublicHomepageApi, routePublicPropertyListApi } from './public-fixtures.ts';
 
 test('comparison cards keep source photos and long names separate with readable source types', async ({ page }) => {
   const locale = test.info().project.name.endsWith('-en') ? 'en' : 'ar';
@@ -150,22 +150,20 @@ test('property badges and provider identity fit the card on every device', async
   await cards.first().screenshot({ path: test.info().outputPath('property-card.png') });
 });
 
-test('banner text remains fully visible and its action fits inside the banner', async ({ page }) => {
+test('short banner text remains fully visible and its action fits inside the banner', async ({ page }) => {
   const locale = test.info().project.name.endsWith('-en') ? 'en' : 'ar';
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await routePublicHomepageApi(page);
   await page.goto(`/?lang=${locale}`, { waitUntil: 'networkidle' });
   const card = page.locator('.public-homepage__banner-card');
   await expect(card).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  const previousPath = await card.locator('.public-homepage__banner-control--previous path').getAttribute('d');
-  const nextPath = await card.locator('.public-homepage__banner-control--next path').getAttribute('d');
-  expect(previousPath).toBe('M12 15l-5-5 5-5');
-  expect(nextPath).toBe('M8 5l5 5-5 5');
   await card.locator('.public-homepage__banner-control--next').click();
   await expect(page.locator('.public-homepage__banner-dot').nth(1)).toHaveClass(/is-active/u);
-  // Height follows the selected content, avoiding blank fixed-height phone cards.
-  expect((await card.boundingBox())!.height).toBeGreaterThan(0);
-  await card.screenshot({ path: test.info().outputPath('banner.png') });
+  const adText = card.locator('.public-homepage__banner-text');
+  await expect(adText.getByRole('heading')).toHaveText('Market banner');
+  await expect(card.locator('.public-homepage__banner-cta')).toBeVisible();
+  expect(await adText.evaluate(element => element.scrollHeight <= element.clientHeight + 1)).toBe(true);
   const geometry = await card.evaluate(element => {
     const bounds = element.getBoundingClientRect();
     return {
@@ -180,6 +178,66 @@ test('banner text remains fully visible and its action fits inside the banner', 
   });
   expect(geometry).toEqual({ overflow: false, clipped: [] });
   await card.screenshot({ path: test.info().outputPath('banner.png') });
+  await card.locator('.public-homepage__banner-control--previous').click();
+  await expect(page.locator('.public-homepage__banner-dot').first()).toHaveClass(/is-active/u);
+});
+
+test('only the long featured ad text scrolls while the company and action remain in view', async ({ page }, info) => {
+  const locale = info.project.name.endsWith('-en') ? 'en' : 'ar';
+  if (info.project.name.startsWith('mobile-')) await page.setViewportSize({ width: 320, height: 740 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await routePublicHomepageApi(page);
+  const response = publicHomepageFixture();
+  const promotion = response.data.banners.find(banner => banner.key === 'city_banner')!;
+  response.data.banners = [{
+    ...promotion,
+    advertiserName: { ar: 'شركة السادات للتطوير العقاري', en: 'Sadat Real Estate Development' },
+    body: {
+      ar: `${promotion.body!.ar!} `.repeat(12).trim(),
+      en: `${promotion.body!.en!} `.repeat(12).trim()
+    }
+  }];
+  await page.route('**/api/v1/public/home**', route => route.fulfill({ json: response }));
+  await page.goto(`/?lang=${locale}`);
+
+  const card = page.locator('.public-homepage__banner-card');
+  const copy = card.locator('.public-homepage__banner-copy');
+  const adText = copy.locator('.public-homepage__banner-text');
+  await expect(adText.locator('p')).toHaveText(response.data.banners[0]!.body![locale]!);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(adText).toHaveCSS('overflow-y', 'auto');
+  await expect(adText).toHaveCSS('scrollbar-width', 'thin');
+  await expect(adText).not.toHaveCSS('scrollbar-color', 'auto');
+
+  const cta = copy.locator('.public-homepage__banner-cta');
+  await expect(cta).toBeVisible();
+  await adText.scrollIntoViewIfNeeded();
+  await card.screenshot({ path: info.outputPath('long-featured-ad-text.png') });
+  await adText.focus();
+  const layout = () => card.evaluate(element => {
+    const bounds = element.getBoundingClientRect();
+    const panel = element.querySelector('.public-homepage__banner-copy')!;
+    const media = element.querySelector('.public-homepage__banner-media-wrapper')!;
+    const provider = element.querySelector('.public-homepage__banner-provider')!;
+    const action = element.querySelector('.public-homepage__banner-cta')!;
+    return {
+      outerOverflow: panel.scrollHeight > panel.clientHeight + 1,
+      sidewaysOverflow: document.documentElement.scrollWidth > window.innerWidth,
+      fixedElements: [media, provider, action].map(part => {
+        const rect = part.getBoundingClientRect();
+        return { top: rect.top - bounds.top, bottom: rect.bottom - bounds.top };
+      }),
+      cardHeight: bounds.height
+    };
+  });
+  const before = await layout();
+  expect(before.outerOverflow).toBe(false);
+  expect(before.sidewaysOverflow).toBe(false);
+  expect(before.fixedElements.every(element => element.top >= -1 && element.bottom <= before.cardHeight + 1)).toBe(true);
+
+  await adText.press('End');
+  await expect.poll(() => adText.evaluate(element => element.scrollTop > 0 && element.scrollTop + element.clientHeight >= element.scrollHeight - 1)).toBe(true);
+  expect(await layout()).toEqual(before);
 });
 
 test('developer directory logos stay inside the cover instead of behind the description', async ({ page }) => {

@@ -205,9 +205,10 @@ test('admin RBAC middleware exercises every administrative authentication state'
 test('admin RBAC middleware enforces configured session age and a completed second factor', async () => {
   const now = Math.floor(Date.now() / 1_000);
   const tokens = tokenService({
-    password: { ...claims('admin'), iat: now, amr: 'password' },
-    mfa: { ...claims('admin'), iat: now, amr: 'mfa' },
-    stale: { ...claims('admin'), iat: now - 601, amr: 'mfa' }
+    password: { ...claims('admin'), iat: now, auth_time: now, amr: 'password' },
+    mfa: { ...claims('admin'), iat: now, auth_time: now - 300, amr: 'mfa' },
+    stale: { ...claims('admin'), iat: now, auth_time: now - 601, amr: 'mfa' },
+    legacy: { ...claims('admin'), iat: now, amr: 'mfa' }
   });
   registerAdminPrivacySecurityPolicy(tokens, {
     read: async () => ({
@@ -222,9 +223,10 @@ test('admin RBAC middleware enforces configured session age and a completed seco
 
   assert.equal((await invokeAsync(middleware, 'password')).status, 401);
   assert.equal((await invokeAsync(middleware, 'stale')).status, 401);
+  assert.equal((await invokeAsync(middleware, 'legacy')).status, 401);
   const verified = await invokeAsync(middleware, 'mfa');
   assert.equal(verified.next, true);
-  assert.equal(verified.locals.adminSessionExpiresAt, (now + 600) * 1_000);
+  assert.equal(verified.locals.adminSessionExpiresAt, (now + 300) * 1_000);
   const shortToken = tokenService({ mfa: { ...claims('admin'), iat: now, exp: now + 20, amr: 'mfa' } });
   assert.equal((await invokeAsync(createAdminRbacAuthMiddleware(shortToken), 'mfa')).locals.adminSessionExpiresAt, (now + 20) * 1_000);
 });

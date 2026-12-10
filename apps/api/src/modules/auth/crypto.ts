@@ -23,6 +23,7 @@ export interface AccessTokenSubject {
   status: AuthAccountState;
   authenticationMethod?: 'password' | 'otp' | 'mfa';
   authenticationEmail?: string;
+  authenticatedAt?: Date;
 }
 
 export interface AccessTokenClaims {
@@ -33,6 +34,7 @@ export interface AccessTokenClaims {
   role: AuthRoleType;
   status: AuthAccountState;
   iat: number;
+  auth_time?: number;
   exp: number;
   jti: string;
   amr?: 'password' | 'otp' | 'mfa';
@@ -127,6 +129,8 @@ function parseClaims(encoded: string): AccessTokenClaims {
       typeof value.iat !== 'number' || !Number.isSafeInteger(value.iat) ||
       typeof value.exp !== 'number' || !Number.isSafeInteger(value.exp) ||
       typeof value.jti !== 'string' || value.jti.length < 1
+      || (value.auth_time !== undefined && (typeof value.auth_time !== 'number'
+        || !Number.isSafeInteger(value.auth_time) || value.auth_time < 0 || value.auth_time > value.iat))
       || (value.amr !== undefined && value.amr !== 'password' && value.amr !== 'otp' && value.amr !== 'mfa')
       || (value.email !== undefined && (typeof value.email !== 'string' || value.email.length > 254))
     ) throw new AccessTokenValidationError();
@@ -158,6 +162,7 @@ export function createHmacAccessTokenService(
         role: subject.roleType,
         status: subject.status,
         iat: issuedAt,
+        ...(subject.authenticatedAt ? { auth_time: Math.floor(subject.authenticatedAt.getTime() / 1_000) } : {}),
         exp: issuedAt + ttlSeconds,
         jti: createJti(),
         ...(subject.authenticationMethod ? { amr: subject.authenticationMethod } : {}),

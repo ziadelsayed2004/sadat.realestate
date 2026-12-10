@@ -107,11 +107,14 @@ test('redacts nested PII, credentials, token values, URLs, and error internals',
     fullName: 'Private Person',
     note: 'Bearer another-token mongodb://user:password@db.invalid/private',
     refresh_token: 'refresh-value',
+    signature: 'structured-grant',
+    downloadUrl: '/api/v1/private/provider-documents/example?expires=500&signature=download-grant',
     error: new Error('secret message with stack'),
     circular
   });
   const serialized = JSON.stringify(captured.records);
   assert.doesNotMatch(serialized, /visible-token|another-token|person@example\.test|201012345678|203\.0\.113\.9|Private Person|password|refresh-value|secret message|stack/);
+  assert.doesNotMatch(serialized, /structured-grant|download-grant/);
   assert.match(serialized, /\[REDACTED\]/);
   assert.deepEqual(captured.records[0].data.error, { name: 'Error' });
   assert.deepEqual(captured.records[0].data.circular, { self: '[CIRCULAR]' });

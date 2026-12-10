@@ -34,6 +34,7 @@ const pdf = Buffer.from('%PDF-1.7\nsynthetic private fixture\n%%EOF');
 function repository() {
   let sequence = 0;
   const documents = new Map<string, ProviderDocumentEntity>();
+  const heldDocumentIds = new Set<string>();
   const repo: ProviderDocumentRepository = {
     async listOwned(ownerId, appId) {
       return [...documents.values()].filter(document => document.providerId === ownerId && document.applicationId === appId && document.active && !document.deletedAt && document.securityState !== 'deleted');
@@ -93,14 +94,15 @@ function repository() {
     async findById(documentId) { return documents.get(documentId); },
     async markDeleted(ownerId, documentId, now) {
       const document = documents.get(documentId);
-      if (!document || document.providerId !== ownerId) return undefined;
+      if (!document || document.providerId !== ownerId) return { kind: 'not_found' };
+      if (heldDocumentIds.has(documentId)) return { kind: 'conflict' };
       document.securityState = 'deleted';
       document.active = false;
-      document.deletedAt = now;
-      return document;
+      document.deletedAt ??= now;
+      return { kind: 'deleted', storageKey: document.storageKey };
     }
   };
-  return { repo, documents };
+  return { repo, documents, heldDocumentIds };
 }
 
 function fixture(
@@ -373,4 +375,21 @@ test('revokes a signed download immediately when its document is retired or dele
     await assert.rejects(value.service.resolveDownload(uploaded.id, url.searchParams.get('expires')!, url.searchParams.get('signature')!), /DOCUMENT_NOT_FOUND/);
     await assert.rejects(value.service.createAccessGrant(claims, uploaded.id, 'provider_review', { requestId: 'new-grant' }), /DOCUMENT_NOT_FOUND/);
   }
+});
+
+test('retains a held document and removes its bytes only after an authorized tombstone', async () => {
+  const value = fixture();
+  const uploaded = await value.service.upload(claims, headers, Readable.from(pdf));
+  const document = value.documents.get(uploaded.id)!;
+  value.heldDocumentIds.add(uploaded.id);
+
+  await assert.rejects(value.service.delete(claims, uploaded.id), /DOCUMENT_NOT_EDITABLE/u);
+  assert.equal(document.securityState, 'clean');
+  assert.equal(value.storage.has(document.storageKey), true);
+
+  value.heldDocumentIds.delete(uploaded.id);
+  assert.deepEqual(await value.service.delete(claims, uploaded.id), { documentId: uploaded.id, deleted: true });
+  assert.equal(document.securityState, 'deleted');
+  assert.equal(value.storage.has(document.storageKey), false);
+  assert.deepEqual(await value.service.delete(claims, uploaded.id), { documentId: uploaded.id, deleted: true });
 });

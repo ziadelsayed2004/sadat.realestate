@@ -2,11 +2,9 @@ import crypto from 'node:crypto';
 import express, { type ErrorRequestHandler, type Request, type RequestHandler, type Response } from 'express';
 import helmet from 'helmet';
 import { ApiContractError, toApiErrorResponse } from '../contracts/error-boundary.js';
+import { countRequest, type RateLimitBucket, type RateLimitOptions } from './rate-limit.js';
 
-export interface RateLimitOptions {
-  windowMs: number;
-  max: number;
-}
+export type { RateLimitOptions } from './rate-limit.js';
 
 export interface SecurityOptions {
   allowedOrigins?: readonly string[];
@@ -106,31 +104,16 @@ function createCorsMiddleware(allowedOrigins: readonly string[]): RequestHandler
 }
 
 function createRateLimitMiddleware(options: RateLimitOptions): RequestHandler {
-  const buckets = new Map<string, { count: number; resetAt: number }>();
+  const buckets = new Map<string, RateLimitBucket>();
   return (request, response, next) => {
     if (request.path === '/health' || request.path === '/ready') {
       next();
       return;
     }
     const now = performance.now();
-    // New buckets are appended in expiry order. Reclaim expired entries with
-    // bounded work per request, including for clients that never return.
-    let expired = 0;
-    for (const [key, bucket] of buckets) {
-      if (expired === 64 || bucket.resetAt > now) break;
-      buckets.delete(key);
-      expired += 1;
-    }
     const mediaRead = ['GET', 'HEAD'].includes(request.method) && /\/(?:media\/[^/]+\/content|organization-photos\/[^/]+|taxonomy-photos\/[^/]+|article-photos\/[^/]+)(?:\?|$)/u.test(request.path);
     const key = `${mediaRead ? 'media' : 'api'}:${request.ip || request.socket.remoteAddress || 'unknown'}`;
-    const current = buckets.get(key);
-    let bucket = current;
-    if (!bucket || bucket.resetAt <= now) {
-      if (bucket) buckets.delete(key);
-      bucket = { count: 0, resetAt: now + options.windowMs };
-      buckets.set(key, bucket);
-    }
-    bucket.count += 1;
+    const bucket = countRequest(buckets, key, options.windowMs, now);
     response.setHeader('RateLimit-Limit', String(options.max));
     response.setHeader('RateLimit-Remaining', String(Math.max(0, options.max - bucket.count)));
     response.setHeader('RateLimit-Reset', String(Math.ceil((bucket.resetAt - now) / 1000)));

@@ -79,6 +79,7 @@ export interface SessionRecord {
   userId: Types.ObjectId;
   tokenHash: string;
   expiresAt: Date;
+  authenticatedAt?: Date;
   lastUsedAt?: Date;
   adminPresenceAt?: Date;
   adminPresenceExpiresAt?: Date;
@@ -228,6 +229,7 @@ const sessionSchema = new Schema<SessionRecord>(
       match: TOKEN_HASH_PATTERN
     },
     expiresAt: { type: Date, required: true },
+    authenticatedAt: { type: Date, immutable: true },
     lastUsedAt: Date,
     adminPresenceAt: Date,
     adminPresenceExpiresAt: Date,

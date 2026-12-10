@@ -2537,6 +2537,7 @@
       "delete": {
         "operationId": "deleteProviderDocument",
         "summary": "Delete an owned private document and revoke its delivery path",
+        "description": "Available for editable applications. A document under a retention hold is preserved and returns a conflict.",
         "security": [
           {
             "bearerAuth": []
@@ -2558,6 +2559,9 @@
             "$ref": "#/components/responses/ProviderDocumentError"
           },
           "404": {
+            "$ref": "#/components/responses/ProviderDocumentError"
+          },
+          "409": {
             "$ref": "#/components/responses/ProviderDocumentError"
           }
         }
@@ -11530,6 +11534,14 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Image preview processing is temporarily at capacity.",
+            "headers": {
+              "Retry-After": {
+                "schema": { "type": "integer" }
+              }
+            }
           }
         }
       }
@@ -12552,6 +12564,14 @@
           },
           "404": {
             "$ref": "#/components/responses/ProviderError"
+          },
+          "503": {
+            "description": "Image preview processing is temporarily at capacity.",
+            "headers": {
+              "Retry-After": {
+                "schema": { "type": "integer" }
+              }
+            }
           }
         }
       }

@@ -54,13 +54,16 @@ export function createAdminRbacAuthMiddleware(accessTokens: AccessTokenService):
       let sessionExpiresAt = claims.exp * 1_000;
       if (reader) {
         const policy = await reader.read();
-        if (policy.adminSessionTimeoutMinutes !== undefined) sessionExpiresAt = Math.min(sessionExpiresAt, (claims.iat + policy.adminSessionTimeoutMinutes * 60) * 1_000);
-        const nowSeconds = Math.floor(Date.now() / 1_000);
-        if (
-          (policy.adminSessionTimeoutMinutes !== undefined
-            && nowSeconds - claims.iat >= policy.adminSessionTimeoutMinutes * 60)
-          || (policy.twoFactorAuthentication && claims.amr !== 'mfa')
-        ) {
+        const now = Date.now();
+        if (policy.adminSessionTimeoutMinutes !== undefined) {
+          const authenticatedAt = claims.auth_time;
+          if (authenticatedAt === undefined || authenticatedAt * 1_000 > now) {
+            sendError(request, response, 'AUTHENTICATION_REQUIRED', 'errors.authenticationRequired', 401);
+            return;
+          }
+          sessionExpiresAt = Math.min(sessionExpiresAt, authenticatedAt * 1_000 + policy.adminSessionTimeoutMinutes * 60_000);
+        }
+        if (sessionExpiresAt <= now || (policy.twoFactorAuthentication && claims.amr !== 'mfa')) {
           sendError(request, response, 'AUTHENTICATION_REQUIRED', 'errors.authenticationRequired', 401);
           return;
         }

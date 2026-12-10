@@ -49,6 +49,8 @@ The versioned `auth_email_only_otp_identity` migration is plan-first and must ru
 
 A refresh performs a compare-and-set revocation of the current session and links it to its replacement. A concurrent loser or later reuse of a rotated token is treated as compromise and revokes every active refresh session for that user. Expiry and account state are checked during refresh instead of relying on asynchronous MongoDB TTL cleanup. Suspended or rejected accounts cannot refresh.
 
+When the administrator session limit is set, it runs from sign-in across every refresh. Administrators with sessions that predate the recorded sign-in time must sign in again while this limit is enabled.
+
 Logout is deliberately not idempotent at the credential boundary: a missing, invalid, expired, or already-revoked token returns `INVALID_REFRESH_TOKEN`. This avoids treating an unauthenticated request as a successful authenticated mutation.
 
 ## Cookie and response policy

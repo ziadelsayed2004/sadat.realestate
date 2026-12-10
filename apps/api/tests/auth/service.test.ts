@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createHmacAccessTokenService } from '../../src/modules/auth/crypto.js';
 import type {
   AccessTokenService,
   OpaqueTokenService,
@@ -236,6 +237,41 @@ test('rotates an opaque refresh token and maps invalid, reuse, and inactive outc
   outcome = { kind: 'account_not_active' };
   await rejectsWithCode(() => auth.refresh('R'.repeat(43)), 'ACCOUNT_NOT_ACTIVE');
   await rejectsWithCode(() => auth.refresh('malformed'), 'INVALID_REFRESH_TOKEN');
+});
+
+test('keeps the signed authentication time distinct from the access token issuance time', async () => {
+  let now = new Date('2026-08-12T12:00:00.000Z');
+  const tokens = createHmacAccessTokenService(new Uint8Array(32).fill(5), 900);
+  const admin = { id: account.id, roleType: 'admin', status: 'verified' } as const;
+  let authenticatedAt: Date | undefined;
+  const auth = createAuthService({
+    repository: repository({
+      async createSession(input) {
+        authenticatedAt = input.authenticatedAt;
+        return { sessionId: 'abcdefabcdefabcdefabcdef' };
+      },
+      async rotateSession() {
+        return {
+          kind: 'rotated', account: admin, sessionId: 'fedcbafedcbafedcbafedcba', authenticationMethod: 'password',
+          ...(authenticatedAt ? { authenticatedAt } : {})
+        };
+      }
+    }),
+    passwordHasher,
+    accessTokens: tokens,
+    refreshTokens: tokenService(),
+    accessTokenTtlSeconds: 900,
+    refreshTokenTtlSeconds: 2_592_000,
+    now: () => now
+  });
+  const session = await auth.issueAccount(admin, 'password');
+  const signedIn = tokens.verify(session.data.accessToken, now);
+  assert.equal(signedIn.auth_time, signedIn.iat);
+  now = new Date('2026-08-12T12:05:00.000Z');
+  const renewed = await auth.refresh(session.refreshToken);
+  const refreshed = tokens.verify(renewed.data.accessToken, now);
+  assert.equal(refreshed.iat - signedIn.iat, 300);
+  assert.equal(refreshed.auth_time, signedIn.iat);
 });
 
 test('revokes logout sessions and treats absent/replayed tokens as unauthenticated', async () => {

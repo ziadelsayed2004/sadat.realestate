@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { AdminLoginRequest, AuthLoginData, AuthRoleType, AuthSessionData, PasswordChangeRequest } from '@sadat-real-estate/contracts';
 import type {
   AccessTokenService,
+  AccessTokenSubject,
   OpaqueTokenService,
   PasswordHasher
 } from './crypto.js';
@@ -64,15 +65,10 @@ function responseData(
   accessTokens: AccessTokenService,
   accessTokenTtlSeconds: number,
   now: Date,
-  authenticationMethod: 'password' | 'otp' | 'mfa',
-  authenticationEmail?: string
+  authentication: Pick<AccessTokenSubject, 'authenticationMethod' | 'authenticationEmail' | 'authenticatedAt'>
 ): AuthSessionData {
   return {
-    accessToken: accessTokens.issue({
-      ...account,
-      authenticationMethod,
-      ...(authenticationEmail ? { authenticationEmail } : {})
-    }, sessionId, now),
+    accessToken: accessTokens.issue({ ...account, ...authentication }, sessionId, now),
     tokenType: 'Bearer',
     expiresInSeconds: accessTokenTtlSeconds,
     user: account
@@ -105,6 +101,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
       userId: account.id,
       tokenHash: dependencies.refreshTokens.hash(refreshToken),
       expiresAt: refreshExpiresAt,
+      authenticatedAt: issuedAt,
       authenticationMethod
     });
     return {
@@ -114,8 +111,11 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
         dependencies.accessTokens,
         dependencies.accessTokenTtlSeconds,
         issuedAt,
-        authenticationMethod,
-        authenticationEmail
+        {
+          authenticationMethod,
+          ...(authenticationEmail ? { authenticationEmail } : {}),
+          ...(account.roleType === 'admin' ? { authenticatedAt: issuedAt } : {})
+        }
       ),
       refreshToken,
       refreshExpiresAt
@@ -152,8 +152,7 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
           dependencies.accessTokens,
           dependencies.accessTokenTtlSeconds,
           now(),
-          'password',
-          input.email
+          { authenticationMethod: 'password', authenticationEmail: input.email }
         );
         return { data: { ...data, user: authenticatedAccount, outcome: 'second_factor_required' } };
       }
@@ -193,7 +192,10 @@ export function createAuthService(dependencies: AuthServiceDependencies): AuthSe
           dependencies.accessTokens,
           dependencies.accessTokenTtlSeconds,
           rotatedAt,
-          result.authenticationMethod ?? 'password'
+          {
+            authenticationMethod: result.authenticationMethod ?? 'password',
+            ...(result.account.roleType === 'admin' && result.authenticatedAt ? { authenticatedAt: result.authenticatedAt } : {})
+          }
         ),
         refreshToken: replacementToken,
         refreshExpiresAt: replacementExpiresAt

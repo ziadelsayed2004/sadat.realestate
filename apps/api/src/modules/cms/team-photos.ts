@@ -100,10 +100,20 @@ export function createTeamPhotos(dependencies: {
         const individualVisible = individual?.userId ? (await createProviderVisibilityReader(connection).read(String(individual.userId))).publicIdentity : false;
         if (!individualVisible && (!company || (await visiblePublicOrganizations(connection, [company])).length === 0)) throw missing();
       }
-      if (!claims && !organization && !await connection.collection(taxonomy ? 'property_taxonomy' : article ? 'articles' : 'cms_team_members').findOne(taxonomy
-        ? { imageUrl: `/api/v1/public/taxonomy-photos/${id}`, active: true }
-        : article ? { status: 'published', $or: [{ coverAssetId: photo._id }, { galleryAssetIds: photo._id }] }
-        : { photoAssetId: photo._id, active: true, status: 'published' })) throw missing();
+      if (!claims && !organization) {
+        const publishedReference = article
+          ? await connection.collection('articles').aggregate([
+            { $match: { status: 'published', $or: [{ coverAssetId: photo._id }, { galleryAssetIds: photo._id }] } },
+            { $lookup: { from: 'article_categories', localField: 'categoryId', foreignField: '_id', as: 'publicCategory' } },
+            { $match: { 'publicCategory.active': true } },
+            { $limit: 1 },
+            { $project: { _id: 1 } }
+          ]).next()
+          : await connection.collection(taxonomy ? 'property_taxonomy' : 'cms_team_members').findOne(taxonomy
+            ? { imageUrl: `/api/v1/public/taxonomy-photos/${id}`, active: true }
+            : { photoAssetId: photo._id, active: true, status: 'published' });
+        if (!publishedReference) throw missing();
+      }
       const storageKey = String(photo.storageKey);
       return { mime: 'image/webp', stream: organization && variant === 'cover'
         ? await coverPreview(storageKey, () => storage.openPrivate(storageKey)) : await storage.openPrivate(storageKey) };

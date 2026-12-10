@@ -8,7 +8,7 @@ import type {
   ProviderDocumentSecurityState,
   ProviderType
 } from '@sadat-real-estate/contracts';
-import type { UploadModels } from './models.js';
+import type { ProviderDocumentRecord, UploadModels } from './models.js';
 import { canTransitionProviderDocumentSecurity } from './models.js';
 import { retentionDeadlineFor } from '../media/governance.js';
 
@@ -49,6 +49,11 @@ export type RegisterProviderDocumentResult =
   | { kind: 'replacement_limit' }
   | { kind: 'concurrency_conflict' };
 
+type DeleteProviderDocumentResult =
+  | { kind: 'deleted'; storageKey: string }
+  | { kind: 'conflict' }
+  | { kind: 'not_found' };
+
 export interface ProviderDocumentRepository {
   listOwned(providerId: string, applicationId: string): Promise<ProviderDocumentEntity[]>;
   findOwnedApplication(providerId: string): Promise<OwnedProviderApplication | undefined>;
@@ -60,7 +65,7 @@ export interface ProviderDocumentRepository {
   ): Promise<ProviderDocumentEntity | undefined>;
   findOwned(providerId: string, documentId: string): Promise<ProviderDocumentEntity | undefined>;
   findById(documentId: string): Promise<ProviderDocumentEntity | undefined>;
-  markDeleted(providerId: string, documentId: string, now: Date): Promise<ProviderDocumentEntity | undefined>;
+  markDeleted(providerId: string, documentId: string, now: Date): Promise<DeleteProviderDocumentResult>;
 }
 
 interface LeanApplication {
@@ -287,17 +292,25 @@ export function createMongooseProviderDocumentRepository(
     },
 
     async markDeleted(providerId, documentId, now) {
-      if (!validObjectId(providerId) || !validObjectId(documentId)) return undefined;
+      if (!validObjectId(providerId) || !validObjectId(documentId)) return { kind: 'not_found' };
       const filter = { _id: new Types.ObjectId(documentId), providerId: new Types.ObjectId(providerId) };
-      const current = await loadDocument(filter);
-      if (!current) return undefined;
-      if (current.securityState !== 'deleted') {
-        await ProviderDocument.updateOne(filter, {
+      const deleted = await ProviderDocument.findOneAndUpdate(
+        { ...filter, legalHold: null, securityState: { $ne: 'deleted' } },
+        {
           $set: { securityState: 'deleted', active: false, deletedAt: now },
           $unset: { deleteAfter: 1 }
-        }).exec();
-      }
-      return { ...current, securityState: 'deleted', active: false, deletedAt: current.deletedAt ?? now };
+        },
+        { returnDocument: 'after' }
+      ).select('+storageKey').lean<Pick<ProviderDocumentRecord, 'storageKey'>>().exec();
+      if (deleted) return { kind: 'deleted', storageKey: deleted.storageKey };
+      const current = await ProviderDocument.findOne(filter)
+        .select('+storageKey')
+        .lean<Pick<ProviderDocumentRecord, 'legalHold' | 'securityState' | 'storageKey'>>()
+        .exec();
+      if (!current) return { kind: 'not_found' };
+      // An unheld tombstone can complete a retry after storage deletion failed.
+      if (current.legalHold != null || current.securityState !== 'deleted') return { kind: 'conflict' };
+      return { kind: 'deleted', storageKey: current.storageKey };
     }
   };
 }

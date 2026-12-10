@@ -9,6 +9,7 @@ import { toSuccessResponse } from '../contracts/response.js';
 import { getRequestContext } from '../observability/context.js';
 import { createProviderAuthMiddleware } from '../provider/auth.js';
 import { createAdminRbacAuthMiddleware } from '../rbac/auth.js';
+import { createAuthenticatedRateLimit } from '../security/rate-limit.js';
 import { UploadServiceError, type ProviderDocumentService } from './service.js';
 import { MAX_PROVIDER_DOCUMENT_BYTES } from './validation.js';
 
@@ -36,6 +37,7 @@ const ERROR_MAP: Readonly<Record<string, { statusCode: number; messageKey: strin
   DOCUMENT_REPLACEMENT_LIMIT: { statusCode: 429, messageKey: 'errors.upload.replacementLimit' },
   DOCUMENT_CONCURRENT_UPLOAD: { statusCode: 409, messageKey: 'errors.upload.concurrentUpload' },
   DOCUMENT_NOT_FOUND: { statusCode: 404, messageKey: 'errors.upload.documentNotFound' },
+  DOCUMENT_NOT_EDITABLE: { statusCode: 409, messageKey: 'errors.conflict' },
   DOCUMENT_NOT_CLEAN: { statusCode: 409, messageKey: 'errors.upload.documentNotClean' },
   DOCUMENT_REVIEW_FORBIDDEN: { statusCode: 403, messageKey: 'errors.upload.documentReviewForbidden' },
   INVALID_DOWNLOAD_GRANT: { statusCode: 401, messageKey: 'errors.upload.invalidDownloadGrant' },
@@ -94,36 +96,13 @@ function pathParameter(value: string | string[] | undefined): string {
   return typeof value === 'string' ? value : '';
 }
 
-function createAuthenticatedRateLimit(options: { windowMs: number; max: number }) {
-  const buckets = new Map<string, { count: number; resetAt: number }>();
-  return (_request: Request, response: Response, next: () => void) => {
-    const key = claims(response).sub;
-    const now = Date.now();
-    const current = buckets.get(key);
-    const bucket = !current || current.resetAt <= now
-      ? { count: 0, resetAt: now + options.windowMs }
-      : current;
-    bucket.count += 1;
-    buckets.set(key, bucket);
-    if (bucket.count > options.max) {
-      response.setHeader('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1_000)));
-      const result = toApiErrorResponse(
-        new ApiContractError('RATE_LIMITED', 'errors.rateLimited', 429),
-        getRequestContext()?.requestId ?? 'unknown-request'
-      );
-      response.status(result.statusCode).json(result.body);
-      return;
-    }
-    next();
-  };
-}
-
 export function createUploadRouter(dependencies: UploadRouterDependencies): Router {
   const router = Router();
   const providerAuth = createProviderAuthMiddleware(dependencies.accessTokens);
   const adminAuth = createAdminRbacAuthMiddleware(dependencies.accessTokens);
   const uploadRateLimit = createAuthenticatedRateLimit(
-    dependencies.uploadRateLimit ?? { windowMs: 60_000, max: 100 }
+    dependencies.uploadRateLimit ?? { windowMs: 60_000, max: 100 },
+    response => claims(response).sub
   );
   router.use((_request, response, next) => {
     response.setHeader('Cache-Control', 'no-store');

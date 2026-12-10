@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Types } from 'mongoose';
 import type { IdentityModels } from '../../src/modules/identity/models.js';
 import type { AuthModels } from '../../src/modules/auth/models.js';
+import { DEFAULT_PRIVACY_SECURITY_RUNTIME_SETTINGS } from '../../src/modules/settings/privacy-security-policy.js';
 import {
   createMongooseAuthRepository,
   createMongooseOtpRepository
@@ -50,10 +51,13 @@ test('loads only Admin credentials and creates hashed-token sessions', async () 
   const session = await repository.createSession({
     userId: userId.toHexString(),
     tokenHash: 'h'.repeat(43),
-    expiresAt: new Date('2026-09-11T12:00:00.000Z')
+    expiresAt: new Date('2026-09-11T12:00:00.000Z'),
+    authenticatedAt: signedInAt,
+    authenticationMethod: 'password'
   });
   assert.equal(session.sessionId, 'abcdefabcdefabcdefabcdef');
   assert.equal(created?.tokenHash, 'h'.repeat(43));
+  assert.equal(created?.authenticatedAt, signedInAt);
   assert.equal('refreshToken' in (created ?? {}), false);
   assert.deepEqual(activity, { filter: { _id: userId, roleType: 'admin', status: 'verified', deletedAt: null }, update: { $max: { lastAdminActivityAt: signedInAt } }, options: { timestamps: false } });
 });
@@ -148,6 +152,39 @@ test('allows one concurrent refresh winner without revoking it, and removes the 
   assert.equal(familyRevocations, 0);
   assert.equal(orphanRemovals, 1);
   assert.equal(activityWrites, 1);
+});
+
+test('keeps the original Admin sign-in time on refresh and respects the configured lifetime', async () => {
+  const userId = new Types.ObjectId();
+  const authenticatedAt = new Date('2026-09-01T12:00:00.000Z');
+  const expiresAt = new Date('2026-09-11T12:00:00.000Z');
+  let session: { _id: Types.ObjectId; userId: Types.ObjectId; expiresAt: Date; authenticatedAt?: Date } = {
+    _id: new Types.ObjectId(), userId, expiresAt, authenticatedAt
+  };
+  let replacements = 0;
+  const models = {
+    User: {
+      findById: () => query({ _id: userId, roleType: 'admin', status: 'verified' }),
+      updateOne: () => query({ matchedCount: 1 })
+    },
+    Session: {
+      findOne: () => query(session),
+      async create(value: typeof session) { session = value; replacements++; },
+      updateOne: () => query({ modifiedCount: 1 })
+    }
+  } as unknown as IdentityModels;
+  const repository = createMongooseAuthRepository(models, { AdminCredential: {} } as unknown as AuthModels, {
+    read: async () => ({ ...DEFAULT_PRIVACY_SECURITY_RUNTIME_SETTINGS, adminSessionTimeoutMinutes: 10 })
+  });
+  const rotation = { currentTokenHash: 'h'.repeat(43), replacementTokenHash: 'k'.repeat(43), replacementExpiresAt: expiresAt };
+  const active = await repository.rotateSession({ ...rotation, now: new Date('2026-09-01T12:09:59.000Z') });
+  assert.equal(active.kind, 'rotated');
+  if (active.kind === 'rotated') assert.equal(active.authenticatedAt, authenticatedAt);
+  assert.equal(session.authenticatedAt, authenticatedAt);
+  assert.deepEqual(await repository.rotateSession({ ...rotation, now: new Date('2026-09-01T12:10:00.000Z') }), { kind: 'invalid' });
+  delete session.authenticatedAt;
+  assert.deepEqual(await repository.rotateSession({ ...rotation, now: new Date('2026-09-01T12:09:59.000Z') }), { kind: 'invalid' });
+  assert.equal(replacements, 1);
 });
 
 test('detects replayed rotated tokens, expired tokens, inactive accounts, and logout replay', async () => {

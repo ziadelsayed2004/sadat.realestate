@@ -51,3 +51,26 @@ test('a concurrent scan state update must not claim the document after losing it
   assert.equal(await repository.updateSecurity(document._id.toHexString(), 'scan_pending'), undefined);
   assert.equal(reads, 1, 'must not return another scanner\'s newly loaded state as our own claim');
 });
+
+test('provider document tombstones include a hold guard and held documents release no storage key', async () => {
+  const documentId = new Types.ObjectId();
+  const providerId = new Types.ObjectId();
+  const now = new Date('2026-08-13T12:00:00Z');
+  const models = { ProviderDocument: {
+    findOneAndUpdate(filter: unknown, update: unknown) {
+      assert.deepEqual(filter, { _id: documentId, providerId, legalHold: null, securityState: { $ne: 'deleted' } });
+      assert.deepEqual(update, { $set: { securityState: 'deleted', active: false, deletedAt: now }, $unset: { deleteAfter: 1 } });
+      return { select() { return { lean() { return { exec: async () => null }; } }; } };
+    },
+    findOne(filter: unknown) {
+      assert.deepEqual(filter, { _id: documentId, providerId });
+      const document = {
+        securityState: 'clean', storageKey: 'quarantine/fixture',
+        legalHold: { actorId: new Types.ObjectId(), reason: 'Retention review', startedAt: now }
+      };
+      return { select() { return { lean() { return { exec: async () => document }; } }; } };
+    }
+  } } as unknown as UploadModels;
+  const repository = createMongooseProviderDocumentRepository({} as Connection, models);
+  assert.deepEqual(await repository.markDeleted(providerId.toHexString(), documentId.toHexString(), now), { kind: 'conflict' });
+});

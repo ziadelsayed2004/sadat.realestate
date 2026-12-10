@@ -27,7 +27,7 @@ export interface LoggerOptions {
 const REDACTED = '[REDACTED]';
 const sensitiveKeys = new Set([
   'authorization', 'proxyauthorization', 'cookie', 'setcookie', 'password', 'passwd',
-  'secret', 'clientsecret', 'apikey', 'accesstoken', 'refreshtoken', 'idtoken',
+  'secret', 'clientsecret', 'apikey', 'accesstoken', 'refreshtoken', 'idtoken', 'signature',
   'sessionid', 'email', 'phone', 'mobile', 'nationalid', 'governmentid',
   'ip', 'ipaddress', 'clientip', 'remoteaddress', 'physicaladdress', 'postaladdress',
   'fullname', 'firstname', 'lastname', 'username', 'birthdate', 'dateofbirth',
@@ -51,6 +51,7 @@ function redactString(value: string): string {
     .slice(0, 2048)
     .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, 'Bearer [REDACTED]')
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, REDACTED)
+    .replace(/([?&]signature=)[^&#\s"'<>]+/gi, '$1[REDACTED]')
     .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s\/@:]+:[^\s\/@]+@/gi, '$1[REDACTED]@')
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[REDACTED_EMAIL]')
     .replace(/(?:\+?20|0)?1[0125]\d{8}\b/g, '[REDACTED_PHONE]');
