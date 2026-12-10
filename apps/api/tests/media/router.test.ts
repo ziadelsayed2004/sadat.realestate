@@ -124,6 +124,38 @@ test('administrative media endpoints require administrative authentication and d
   assert.equal(result.status, 201);
 }));
 
+test('advertises administrative media upload headers and forwards a valid replacement ID', async () => {
+  let replacement: string | undefined;
+  const server = createApiServer({
+    database: { isReady: async () => true },
+    security: { allowedOrigins: ['https://app.example'] },
+    propertyMedia: {
+      accessTokens: tokens,
+      service: { ...service, async upload(_claims, _propertyId, _headers, _body, context) {
+        replacement = context.replaceMediaId;
+        return item;
+      } }
+    }
+  });
+  const address = await startApiServer(server, { host: '127.0.0.1', port: 0 });
+  const url = `http://127.0.0.1:${address.port}/api/v1/admin/properties/${property}/media`;
+  const upload = (id: string) => fetch(url, {
+    method: 'POST',
+    headers: { authorization: 'Bearer admin', 'content-type': 'image/jpeg', 'x-media-kind': 'image', 'x-file-name': 'cover.jpg', 'x-edit-reason': 'Replace property photo', 'x-replace-media-id': id },
+    body: Buffer.from([0xff, 0xd8, 0xff, 0x00, 0xff, 0xd9])
+  });
+  try {
+    const preflight = await fetch(url, { method: 'OPTIONS', headers: { origin: 'https://app.example', 'access-control-request-method': 'POST', 'access-control-request-headers': 'x-edit-reason, x-media-kind, x-replace-media-id' } });
+    assert.equal(preflight.status, 204);
+    const allowedHeaders = preflight.headers.get('access-control-allow-headers')?.toLowerCase().split(', ');
+    for (const header of ['x-edit-reason', 'x-media-kind', 'x-replace-media-id']) assert.ok(allowedHeaders?.includes(header));
+    assert.equal((await upload('invalid-id')).status, 400);
+    assert.equal(replacement, undefined);
+    assert.equal((await upload(media)).status, 201);
+    assert.equal(replacement, media);
+  } finally { await stopApiServer(server); }
+});
+
 test('administrative photo previews require authentication and permission and bind the asset to the property', async () => {
   let reads = 0;
   const server = createApiServer({ database: { isReady: async () => true }, propertyMedia: {

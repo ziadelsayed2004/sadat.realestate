@@ -93,6 +93,12 @@ export function AdminPropertyEditor({ initialProperty, locale, authorization, ap
       const labels: Record<string, string> = { name: ar ? 'عنوان العقار' : 'property title', description: ar ? 'وصف العقار' : 'property description', price: ar ? 'السعر' : 'price', paymentPlans: ar ? 'خطة التقسيط' : 'installment plan', area: ar ? 'المساحة' : 'area', layout: ar ? 'الغرف والأدوار' : 'rooms and floors' };
       return ar ? `راجع ${labels[field] ?? 'الحقول'}؛ قيمة غير صالحة. لم يتم الحفظ.` : `Check ${labels[field] ?? 'the fields'}: invalid value. Nothing saved.`;
     }
+    switch (error instanceof ApiClientError ? error.apiError?.code : undefined) {
+      case 'MEDIA_INVALID_UPLOAD': return ar ? 'تعذر قبول الصورة. تأكد أنها JPG أو PNG وبالحجم المسموح.' : 'The image was rejected. Check that it is JPG or PNG and within the size limit.';
+      case 'MEDIA_STORAGE_UNAVAILABLE': return ar ? 'خدمة رفع الصور غير متاحة حاليًا. أعد المحاولة بعد قليل.' : 'Image uploads are temporarily unavailable. Retry in a moment.';
+      case 'MEDIA_PROCESSING_FAILED': return ar ? 'تعذر فحص الصورة. أعد الرفع أو اختر نسخة أخرى منها.' : 'The image could not be checked. Retry the upload or choose another copy.';
+      case 'MEDIA_CAPACITY': return ar ? 'وصل العقار إلى الحد الأقصى للوسائط.' : 'This property has reached its media limit.';
+    }
     if (error instanceof ApiClientError && error.status === 409) return error.apiError?.code && !error.apiError.code.includes('VERSION_CONFLICT')
       ? ar ? 'حالة العقار الحالية لا تسمح بهذا الإجراء. بياناتك محفوظة؛ راجع حالة العقار.' : 'The current property state does not allow this action. Your entries are preserved; check its status.'
       : ar ? 'توجد نسخة أحدث من العقار. تعديلاتك محفوظة؛ حمّل النسخة الأحدث وراجعها قبل الحفظ.' : 'A newer property version is available. Your edits are preserved; load and review it before saving.';
@@ -128,23 +134,37 @@ export function AdminPropertyEditor({ initialProperty, locale, authorization, ap
       if (priceChanged || nextPlans.length) pricing.price = { amount: Number(amount), currency: property.price?.currency ?? 'EGP' };
       if (plansChanged || property.paymentPlans?.length) pricing.paymentPlans = nextPlans;
     }
-    if (removeLegacy) basic.imageUrl = null;
+    // The first ready replacement sets the cover on the server.
+    if (removeLegacy && !uploads.length) basic.imageUrl = null;
     const changes = { ...basic, ...details, ...pricing };
     const json = Object.keys(changes).length ? propertyAdminEditSchema.parse({ version: property.version, reason: changeReason(), ...changes }) : undefined;
     if (uploads.some(file => !['image/jpeg', 'image/png'].includes(file.type) || !file.size || file.size > 10 * 1024 * 1024)) { setFailed(true); return ar ? 'اختر صور JPG/PNG حتى 10 ميجابايت.' : 'Choose JPG/PNG images up to 10 MB.'; }
     if (!json && !uploads.length && !removed.length && !cover && !refreshNeeded.current) return ar ? 'لا توجد تعديلات جديدة لحفظها.' : 'No new changes to save.';
     let current = property;
     let saved = 0;
+    const removals = new Set(removed);
     try {
       // The field update is atomic; completed media operations leave the queue
       // immediately so retrying a later failure cannot upload a file twice.
-      if (json) { current = await save(json); setRemoveLegacy(false); setClearPlans(false); saved++; }
+      if (json) { current = await save(json); if (!uploads.length) setRemoveLegacy(false); setClearPlans(false); saved++; }
       for (const file of uploads) {
-        const result = await client.request(`${path}/media`, { method: 'POST', headers: { ...headers(), 'content-type': file.type, 'x-media-kind': 'image', 'x-file-name': encodeURIComponent(file.name) }, body: file, responseSchema: successEnvelopeSchema(propertyMediaDataSchema) });
-        setMedia(items => [...items.map(item => result.data.data.isCover ? { ...item, isCover: false } : item), result.data.data]);
+        const replacement = [...removals].find(id => media.some(item => item.id === id && item.kind === 'image'));
+        const result = await client.request(`${path}/media`, {
+          method: 'POST',
+          headers: { ...headers(), 'content-type': file.type, 'x-media-kind': 'image', 'x-file-name': encodeURIComponent(file.name), ...(replacement ? { 'x-replace-media-id': replacement } : {}) },
+          body: file,
+          responseSchema: successEnvelopeSchema(propertyMediaDataSchema)
+        });
+        const uploaded = result.data.data;
+        if (!uploaded.active || uploaded.processingState !== 'ready') throw new Error('Uploaded image is not ready');
+        setMedia(items => [...items.filter(item => item.id !== uploaded.id && item.id !== replacement).map(item => uploaded.isCover ? { ...item, isCover: false } : item), uploaded].sort((left, right) => left.sortOrder - right.sortOrder));
+        removals.delete(uploaded.id);
+        if (replacement) removals.delete(replacement);
+        setRemoved(ids => ids.filter(id => id !== uploaded.id && id !== replacement));
+        setRemoveLegacy(false);
         setUploads(files => files.filter(item => item !== file)); refreshNeeded.current = true; saved++;
       }
-      for (const id of removed) {
+      for (const id of removals) {
         await client.request(`${path}/media/${id}`, { method: 'DELETE', headers: headers(), responseSchema: successEnvelopeSchema(propertyMediaDataSchema) });
         setMedia(items => items.filter(item => item.id !== id)); setRemoved(ids => ids.filter(item => item !== id)); refreshNeeded.current = true; saved++;
       }
@@ -177,7 +197,11 @@ export function AdminPropertyEditor({ initialProperty, locale, authorization, ap
     <h3>{ar ? 'مساحة وتفاصيل العقار' : 'Property area and layout'}</h3><div className="admin-property-editor__grid"><label>{ar ? 'المساحة بالمتر المربع' : 'Area in square meters'}<input type="number" min="0.01" max="1000000" step="any" value={area} onChange={event => setArea(event.target.value)} /></label>{(['bedrooms', 'bathrooms', 'floor', 'totalFloors'] as const).map(key => <label key={key}>{({ bedrooms: ar ? 'عدد الغرف' : 'Bedrooms', bathrooms: ar ? 'عدد الحمامات' : 'Bathrooms', floor: ar ? 'الدور' : 'Floor', totalFloors: ar ? 'عدد أدوار المبنى' : 'Building floors' })[key]}<input type="number" min={key === 'totalFloors' ? 1 : 0} value={layout[key]} onChange={event => setLayout(current => ({ ...current, [key]: event.target.value }))} /></label>)}</div>
     {property.imageUrl && mediaReady && media.length === 0 && !removeLegacy ? <div><img src={property.imageUrl} alt="" className="admin-property-editor__image" /><Button type="button" variant="secondary" onClick={() => setRemoveLegacy(true)}>{ar ? 'إزالة الصورة القديمة' : 'Remove old image'}</Button></div> : null}
     <h3>{ar ? 'صور وفيديوهات العقار' : 'Property images and videos'}</h3>{!mediaReady ? <Button type="button" size="sm" variant="secondary" onClick={() => setMediaAttempt(value => value + 1)}>{ar ? 'إعادة تحميل الصور' : 'Reload images'}</Button> : null}<div className="admin-property-editor__grid">{media.filter(item => !removed.includes(item.id)).map(item => <article key={item.id}>{item.kind === 'image' ? <AdminPropertyPhoto propertyId={property.id} mediaId={item.id} filename={item.originalFilename} locale={locale} authorization={authorization} apiOrigin={apiOrigin} /> : <AdminPropertyVideo kind={item.kind} propertyId={property.id} mediaId={item.id} filename={item.originalFilename} locale={locale} authorization={authorization} apiOrigin={apiOrigin} />}<p>{(cover ? cover === item.id : item.isCover || property.imageUrl?.includes(`/media/${item.id}/content`)) ? (ar ? 'صورة الغلاف' : 'Cover image') : item.originalFilename}</p>{item.kind === 'image' ? <Button type="button" size="sm" onClick={() => setCover(item.id)}>{ar ? 'تعيين كغلاف' : 'Use as cover'}</Button> : null}<Button type="button" variant="secondary" size="sm" onClick={() => { setRemoved(ids => [...ids, item.id]); if (cover === item.id) setCover(undefined); }}>{ar ? 'إزالة' : 'Remove'}</Button></article>)}</div>
-    <ImageUploadGuide locale={locale} kind="property"><label>{ar ? 'إضافة صورة (JPG / PNG، حتى 10 ميجابايت)' : 'Add image (JPG / PNG, up to 10 MB)'}<input type="file" multiple accept="image/jpeg,image/png" disabled={!mediaReady} onChange={event => { setUploads(files => [...files, ...Array.from(event.target.files ?? [])]); event.target.value = ''; }} /></label></ImageUploadGuide>
+    <ImageUploadGuide locale={locale} kind="property"><label>{ar ? 'إضافة صورة (JPG / PNG، حتى 10 ميجابايت)' : 'Add image (JPG / PNG, up to 10 MB)'}<input type="file" multiple accept="image/jpeg,image/png" disabled={!mediaReady} onChange={event => {
+      const selected = Array.from(event.currentTarget.files ?? []);
+      setUploads(files => [...files, ...selected]);
+      event.currentTarget.value = '';
+    }} /></label></ImageUploadGuide>
     {uploads.map((file, index) => <div key={index}>{file.name} <Button type="button" variant="secondary" size="sm" onClick={() => setUploads(files => files.filter((_, position) => position !== index))}>{ar ? 'إزالة' : 'Remove'}</Button></div>)}
     <div className="admin-property-editor__save"><p>{ar ? 'زر واحد يحفظ البيانات والصور والغلاف. السبب اختياري.' : 'One button saves details, images and cover. The reason is optional.'}</p><Button type="button" loading={busy} onClick={() => { void run(saveAll); }}>{ar ? 'حفظ التعديلات' : 'Save changes'}</Button>{conflict ? <div role="note"><p>{ar ? 'عنوان النسخة الأحدث: ' : 'Latest title: '}{conflict.name[locale] ?? conflict.name.ar ?? conflict.name.en}</p><p>{ar ? 'سعر النسخة الأحدث: ' : 'Latest price: '}{conflict.price?.amount ?? '—'}</p><Button type="button" variant="secondary" onClick={() => { onSaved(conflict); setConflict(undefined); setFailed(false); setFeedback(ar ? 'تم تحميل النسخة الأحدث مع الاحتفاظ بتعديلاتك. راجع القيم ثم احفظ.' : 'Latest version loaded while keeping your edits. Review the values, then save.'); }}>{ar ? 'تحميل الأحدث والاحتفاظ بتعديلاتي' : 'Load latest and keep my edits'}</Button></div> : null}{feedback ? <p ref={feedbackRef} tabIndex={-1} role={failed ? 'alert' : 'status'} style={{ color: failed ? '#b42318' : '#145649' }}>{feedback}</p> : null}</div></fieldset></section>;
 }

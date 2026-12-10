@@ -11,7 +11,7 @@ import type { MediaMutationMetadata, MediaWriteResult, PropertyMediaRepository, 
 
 export type PropertyMediaServiceErrorCode = 'MEDIA_FORBIDDEN' | 'MEDIA_PROPERTY_NOT_FOUND' | 'MEDIA_PROPERTY_NOT_EDITABLE' | 'MEDIA_NOT_FOUND' | 'MEDIA_VERSION_CONFLICT' | 'MEDIA_CAPACITY' | 'MEDIA_PROCESSING_FAILED' | 'MEDIA_INVALID_UPLOAD' | 'MEDIA_STORAGE_UNAVAILABLE';
 export class PropertyMediaServiceError extends Error { constructor(readonly code: PropertyMediaServiceErrorCode) { super(code); this.name = 'PropertyMediaServiceError'; } }
-export interface MediaMutationContext { reason?: string; requestId: string; traceId: string }
+export interface MediaMutationContext { reason?: string; replaceMediaId?: string; requestId: string; traceId: string }
 export interface PropertyMediaService {
   upload(claims: AccessTokenClaims, propertyId: string, headers: PropertyMediaUploadHeaders, source: Readable, context: MediaMutationContext): Promise<PropertyMediaData>;
   list(claims: AccessTokenClaims, propertyId: string): Promise<PropertyMediaData[]>;
@@ -45,18 +45,54 @@ export function createPropertyMediaService(dependencies: { repository: PropertyM
   }
   return {
     async upload(claims, propertyId, unparsedHeaders, source, context) {
-
       const { owner, providerId } = await accessFor(claims, propertyId, true, context);
       if (!owner) throw new PropertyMediaServiceError('MEDIA_PROPERTY_NOT_FOUND');
       if (claims.role !== 'admin' && !owner.active) throw new PropertyMediaServiceError('MEDIA_PROPERTY_NOT_EDITABLE');
       if (owner.status === 'archived' || (claims.role !== 'admin' && !['draft', 'needs_changes'].includes(owner.status))) throw new PropertyMediaServiceError('MEDIA_PROPERTY_NOT_EDITABLE');
+      if (context.replaceMediaId !== undefined) {
+        if (claims.role !== 'admin') throw new PropertyMediaServiceError('MEDIA_FORBIDDEN');
+        propertyMediaObjectIdSchema.parse(context.replaceMediaId);
+      }
       const headers = propertyMediaUploadHeadersSchema.parse(unparsedHeaders);
       const settings = dependencies.settings ? await dependencies.settings.read() : DEFAULT_PROPERTY_RUNTIME_SETTINGS;
       if (headers.contentLength !== undefined && headers.contentLength > (headers.kind === 'video' ? 10 * 1024 * 1024 : settings.maxImageBytes)) throw new PropertyMediaServiceError('MEDIA_INVALID_UPLOAD');
       if (!await dependencies.storage.isReady() || !await dependencies.scanner.isReady()) throw new PropertyMediaServiceError('MEDIA_STORAGE_UNAVAILABLE');
       const objectKey = createObjectKey();
-      try { const validator = headers.kind === 'video' ? new PropertyVideoValidationTransform(headers.filename) : new ProviderDocumentValidationTransform(headers.filename, headers.contentType, { allowTimestampDots: true, maxBytes: settings.maxImageBytes, ...(headers.kind === 'image' ? { allowedMimes: settings.acceptedImageMimes } : {}) }); await dependencies.storage.putPrivateQuarantine(objectKey, source.pipe(validator)); const validated = validator.result(); const created = write(await dependencies.repository.create({ propertyId, providerId, kind: headers.kind, originalFilename: validated.originalFilename, declaredMime: headers.contentType, detectedMime: validated.detectedMime, byteSize: validated.byteSize, sha256: validated.sha256, storageKey: objectKey, capacity: settings.maxImages, metadata: metadata(claims, 'Upload property media', context, now()) })); if (created.storageKey !== objectKey) await dependencies.storage.deletePrivate(objectKey); if (created.processingState === 'ready') return data(created); const scan = await dependencies.scanner.scan(await dependencies.storage.openPrivate(created.storageKey)); if (scan !== 'clean') { await dependencies.repository.updateProcessing({ providerId, mediaId: created.id, state: 'failed', failureCode: `MEDIA_${scan.toUpperCase()}`, metadata: metadata(claims, 'Record property media processing failure', context, now()) }); throw new PropertyMediaServiceError('MEDIA_PROCESSING_FAILED'); } const ready = await dependencies.repository.updateProcessing({ providerId, mediaId: created.id, state: 'ready', metadata: metadata(claims, 'Mark property media ready', context, now()) }); return data(write(ready)); }
-      catch (error) { if (error instanceof PropertyMediaServiceError) { if (error.code !== 'MEDIA_PROCESSING_FAILED') await dependencies.storage.deletePrivate(objectKey).catch(() => undefined); throw error; } await dependencies.storage.deletePrivate(objectKey).catch(() => undefined); throw validationCode(error); }
+      let stored = false;
+      try {
+        const validator = headers.kind === 'video'
+          ? new PropertyVideoValidationTransform(headers.filename)
+          : new ProviderDocumentValidationTransform(headers.filename, headers.contentType, {
+            allowTimestampDots: true, maxBytes: settings.maxImageBytes,
+            ...(headers.kind === 'image' ? { allowedMimes: settings.acceptedImageMimes } : {})
+          });
+        // Forward client disconnects to storage without destroying the HTTP request on a validation error.
+        const abortUpload = (error: Error) => validator.destroy(error);
+        source.once('error', abortUpload);
+        try {
+          await dependencies.storage.putPrivateQuarantine(objectKey, source.pipe(validator));
+        } finally {
+          source.off('error', abortUpload);
+        }
+        const validated = validator.result();
+        const scan = await dependencies.scanner.scan(await dependencies.storage.openPrivate(objectKey));
+        if (scan !== 'clean') throw new PropertyMediaServiceError('MEDIA_PROCESSING_FAILED');
+        const created = write(await dependencies.repository.create({
+          propertyId, providerId, kind: headers.kind, originalFilename: validated.originalFilename,
+          declaredMime: headers.contentType, detectedMime: validated.detectedMime, byteSize: validated.byteSize,
+          sha256: validated.sha256, storageKey: objectKey, capacity: settings.maxImages, scanned: true,
+          ...(context.replaceMediaId === undefined ? {} : { replaceMediaId: context.replaceMediaId }),
+          metadata: metadata(claims, 'Upload property media', context, now())
+        }));
+        stored = created.storageKey === objectKey;
+        return data(created);
+      } catch (error) {
+        // An ambiguous commit can already reference this object. Preserve it for a retry.
+        if (error instanceof Error && 'hasErrorLabel' in error && typeof error.hasErrorLabel === 'function' && error.hasErrorLabel('UnknownTransactionCommitResult')) stored = true;
+        throw validationCode(error);
+      } finally {
+        if (!stored) await dependencies.storage.deletePrivate(objectKey).catch(() => undefined);
+      }
     },
     async list(claims, propertyId) { const { owner, providerId } = await accessFor(claims, propertyId, false); if (!owner) throw new PropertyMediaServiceError('MEDIA_PROPERTY_NOT_FOUND'); return (await dependencies.repository.listOwned(providerId, propertyId)).map(data); },
     async update(claims, propertyId, mediaId, unparsedInput, context) {  propertyMediaObjectIdSchema.parse(mediaId); const { owner, providerId } = await accessFor(claims, propertyId, true, context); if (!owner) throw new PropertyMediaServiceError('MEDIA_PROPERTY_NOT_FOUND'); if (owner.status === 'archived' || (claims.role !== 'admin' && (!owner.active || !['draft', 'needs_changes'].includes(owner.status)))) throw new PropertyMediaServiceError('MEDIA_PROPERTY_NOT_EDITABLE'); const input = propertyMediaUpdateSchema.parse(unparsedInput) as PropertyMediaUpdate; const current = (await dependencies.repository.listOwned(providerId, propertyId)).find(item => item.id === mediaId); if (!current) throw new PropertyMediaServiceError('MEDIA_NOT_FOUND'); if (input.isCover && current.kind !== 'image') throw new PropertyMediaServiceError('MEDIA_INVALID_UPLOAD'); return data(write(await dependencies.repository.update({ providerId, propertyId, mediaId, expectedVersion: input.version, changes: input, before: current, metadata: metadata(claims, input.reason, context, now()) }))); },

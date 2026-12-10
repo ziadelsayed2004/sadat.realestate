@@ -11,7 +11,7 @@ export interface OwnedMediaProperty { id: string; status: string; active: boolea
 export interface StoredPropertyMedia extends Omit<PropertyMediaData, 'createdAt' | 'updatedAt'> { storageKey: string; createdAt: Date; updatedAt: Date; }
 export interface MediaMutationMetadata { actorType?: 'admin' | 'provider'; actorId: string; reason: string; requestId: string; traceId: string; changedAt: Date; }
 export type MediaWriteResult = { kind: 'written'; media: StoredPropertyMedia } | { kind: 'not_found' } | { kind: 'version_conflict' } | { kind: 'capacity' } | { kind: 'replay'; media: StoredPropertyMedia };
-export type MediaCreateInput = { propertyId: string; providerId: string; kind: PropertyMediaKind; originalFilename: string; declaredMime: PropertyMediaMime; detectedMime: PropertyMediaMime; byteSize: number; sha256: string; storageKey: string; capacity: number; metadata: MediaMutationMetadata };
+export type MediaCreateInput = { propertyId: string; providerId: string; kind: PropertyMediaKind; originalFilename: string; declaredMime: PropertyMediaMime; detectedMime: PropertyMediaMime; byteSize: number; sha256: string; storageKey: string; capacity: number; scanned?: true; replaceMediaId?: string; metadata: MediaMutationMetadata };
 
 export interface PropertyMediaRepository {
   findAdminProperty?(propertyId: string): Promise<(OwnedMediaProperty & { providerId: string }) | null>;
@@ -38,8 +38,15 @@ export function createMongoosePropertyMediaRepository(connection: Connection, mo
   async function tx<T>(run: (session: ClientSession) => Promise<T>): Promise<T> { const session = await connection.startSession(); try { return await session.withTransaction(() => run(session)); } finally { await session.endSession(); } }
   // Serialize media writes with starting/submitting an edit without changing the
   // editor's field version. A submit cannot silently omit a concurrent upload.
-  async function lockProperty(propertyId: string, session: ClientSession): Promise<boolean> {
-    const filter = { _id: new Types.ObjectId(propertyId), ...(!draftOnly ? { $nor: [{ status: 'published', active: true, hasEditDraft: true }] } : {}) };
+  async function lockProperty(propertyId: string, session: ClientSession, upload?: Pick<MediaCreateInput, 'providerId' | 'metadata'>): Promise<boolean> {
+    const filter = {
+      _id: new Types.ObjectId(propertyId),
+      ...(!draftOnly ? { $nor: [{ status: 'published', active: true, hasEditDraft: true }] } : {}),
+      ...(upload ? {
+        providerId: new Types.ObjectId(upload.providerId),
+        ...(upload.metadata.actorType === 'admin' ? { status: { $ne: 'archived' } } : { status: { $in: ['draft', 'needs_changes'] }, active: true })
+      } : {})
+    };
     const result = await connection.collection(draftOnly ? 'property_edit_drafts' : 'properties').updateOne(filter, { $set: { mediaRevision: randomUUID() } }, { session });
     return result.matchedCount === 1;
   }
@@ -56,6 +63,32 @@ export function createMongoosePropertyMediaRepository(connection: Connection, mo
     const row = await models.PropertyMedia.findOne(filter).select('+storageKey').lean().session(session ?? null);
     return row ? toStored(row as PropertyMediaRecord & { _id: Types.ObjectId }) : null;
   };
+  async function finishProcessing(current: StoredPropertyMedia, input: Parameters<PropertyMediaRepository['updateProcessing']>[0], session: ClientSession, replaceCover = false) {
+    const hasCover = input.state === 'ready' && !replaceCover && await models.PropertyMedia.exists({ propertyId: current.propertyId, providerId: input.providerId, isCover: true, active: true, processingState: 'ready' }).session(session);
+    const makeCover = input.state === 'ready' && current.kind === 'image' && !hasCover;
+    const row = await models.PropertyMedia.findOneAndUpdate(
+      { _id: input.mediaId, providerId: input.providerId, processingState: current.processingState, active: true },
+      { $set: { processingState: input.state, ...(makeCover ? { isCover: true } : {}), ...(input.failureCode ? { failureCode: input.failureCode } : { failureCode: null }), updatedAt: input.metadata.changedAt }, $inc: { version: 1 } },
+      { returnDocument: 'after', runValidators: true, lean: true, session }
+    ).select('+storageKey');
+    if (!row) return null;
+    if (makeCover) await models.PropertyMedia.updateMany({ propertyId: current.propertyId, _id: { $ne: row._id }, active: true }, { $set: { isCover: false } }, { session });
+    const output = toStored(row as PropertyMediaRecord & { _id: Types.ObjectId });
+    await auditWrite('property_media.processing', output.id, current, output, input.metadata, session);
+    await syncCover(output.propertyId, session);
+    return output;
+  }
+  async function deleteMedia(input: Parameters<PropertyMediaRepository['markDeleted']>[0], session: ClientSession) {
+    const row = await models.PropertyMedia.findOneAndUpdate(
+      { _id: input.mediaId, propertyId: input.propertyId, providerId: input.providerId, active: true },
+      { $set: { active: false, isCover: false, processingState: 'deleted', updatedAt: input.metadata.changedAt }, $unset: { failureCode: 1 }, $inc: { version: 1 } },
+      { returnDocument: 'after', runValidators: true, lean: true, session }
+    );
+    if (!row) return null;
+    const media = toStored(row as PropertyMediaRecord & { _id: Types.ObjectId });
+    await auditWrite('property_media.delete', media.id, null, media, input.metadata, session);
+    return media;
+  }
   return {
     async findAdminProperty(propertyId) {
       if (!valid(propertyId)) return null;
@@ -71,16 +104,38 @@ export function createMongoosePropertyMediaRepository(connection: Connection, mo
       if (drafts && await editing(input.propertyId)) return drafts.create(input);
       try {
         return await tx(async session => {
-          if (!await lockProperty(input.propertyId, session)) return { kind: 'version_conflict' as const };
-          const existing = await models.PropertyMedia.findOne({ propertyId: new Types.ObjectId(input.propertyId), providerId: new Types.ObjectId(input.providerId), sha256: input.sha256, active: true }).select('+storageKey').lean().session(session);
-          if (existing) return { kind: 'replay' as const, media: toStored(existing as PropertyMediaRecord & { _id: Types.ObjectId }) };
-          const count = await models.PropertyMedia.countDocuments({ propertyId: new Types.ObjectId(input.propertyId), active: true }).session(session);
-          if (count >= input.capacity) return { kind: 'capacity' as const };
-          const created = new models.PropertyMedia({ propertyId: new Types.ObjectId(input.propertyId), providerId: new Types.ObjectId(input.providerId), kind: input.kind, originalFilename: input.originalFilename, declaredMime: input.declaredMime, detectedMime: input.detectedMime, byteSize: input.byteSize, sha256: input.sha256, storageKey: input.storageKey, sortOrder: count, isCover: false, processingState: 'processing', active: true, createdAt: input.metadata.changedAt, updatedAt: input.metadata.changedAt });
+          if (!await lockProperty(input.propertyId, session, input.scanned ? input : undefined)) return { kind: 'version_conflict' as const };
+          const propertyId = new Types.ObjectId(input.propertyId);
+          const scope = { propertyId, providerId: new Types.ObjectId(input.providerId) };
+          const existing = await load({ ...scope, sha256: input.sha256, active: true, ...(input.scanned ? { kind: input.kind, processingState: 'ready' } : {}) }, session);
+          const target = input.replaceMediaId === undefined ? null : await load({ ...scope, _id: input.replaceMediaId, kind: input.kind }, session);
+          const replacing = target?.active && target.processingState === 'ready' ? target : null;
+          if (input.replaceMediaId !== undefined && !replacing && !(target?.processingState === 'deleted' && existing)) return { kind: 'not_found' as const };
+          if (existing && (!replacing || existing.id === replacing.id)) return { kind: 'replay' as const, media: existing };
+          const count = await models.PropertyMedia.countDocuments({ propertyId, active: true, ...(input.scanned ? { processingState: 'ready' } : {}) }).session(session);
+          if (!replacing && count >= input.capacity) return { kind: 'capacity' as const };
+          // Discard a replaced row only after the new bytes pass scanning, inside the same transaction.
+          if (replacing && !await deleteMedia({ ...input, mediaId: replacing.id }, session)) throw new Error('Property media replacement target changed');
+          if (existing && replacing) {
+            if (replacing.isCover) await models.PropertyMedia.updateMany({ propertyId, active: true }, { $set: { isCover: false } }, { session });
+            const row = await models.PropertyMedia.findByIdAndUpdate(existing.id,
+              { $set: { sortOrder: replacing.sortOrder, ...(replacing.isCover ? { isCover: true } : {}), updatedAt: input.metadata.changedAt }, $inc: { version: 1 } },
+              { returnDocument: 'after', runValidators: true, lean: true, session }
+            ).select('+storageKey');
+            if (!row) throw new Error('Property media replacement changed');
+            const media = toStored(row as PropertyMediaRecord & { _id: Types.ObjectId });
+            await auditWrite('property_media.update', media.id, existing, media, input.metadata, session);
+            await syncCover(input.propertyId, session);
+            return { kind: 'written' as const, media };
+          }
+          const created = new models.PropertyMedia({ ...scope, kind: input.kind, originalFilename: input.originalFilename, declaredMime: input.declaredMime, detectedMime: input.detectedMime, byteSize: input.byteSize, sha256: input.sha256, storageKey: input.storageKey, sortOrder: replacing?.sortOrder ?? count, isCover: false, processingState: 'processing', active: true, createdAt: input.metadata.changedAt, updatedAt: input.metadata.changedAt });
           await created.save({ session });
           const media = toStored(created.toObject() as PropertyMediaRecord & { _id: Types.ObjectId });
           await auditWrite('property_media.create', media.id, null, media, input.metadata, session);
-          return { kind: 'written' as const, media };
+          if (!input.scanned) return { kind: 'written' as const, media };
+          const ready = await finishProcessing(media, { providerId: input.providerId, mediaId: media.id, state: 'ready', metadata: input.metadata }, session, replacing?.isCover);
+          if (!ready) throw new Error('Property media processing changed');
+          return { kind: 'written' as const, media: ready };
         });
       } catch (error) { if (duplicate(error)) return { kind: 'capacity' }; throw error; }
     },
@@ -91,14 +146,7 @@ export function createMongoosePropertyMediaRepository(connection: Connection, mo
       if (!['processing', 'failed'].includes(current.processingState)) return { kind: 'version_conflict' };
       const media = await tx(async session => {
         if (!await lockProperty(current.propertyId, session)) return null;
-        const hasCover = input.state === 'ready' && await models.PropertyMedia.exists({ propertyId: current.propertyId, providerId: input.providerId, isCover: true, active: true, processingState: 'ready' }).session(session);
-        const row = await models.PropertyMedia.findOneAndUpdate({ _id: input.mediaId, providerId: input.providerId, processingState: current.processingState, active: true }, { $set: { processingState: input.state, ...(input.state === 'ready' && current.kind === 'image' && !hasCover ? { isCover: true } : {}), ...(input.failureCode ? { failureCode: input.failureCode } : { failureCode: null }), updatedAt: input.metadata.changedAt }, $inc: { version: 1 } }, { new: true, runValidators: true, lean: true, session });
-        if (!row) return null;
-        if (input.state === 'ready' && current.kind === 'image' && !hasCover) await models.PropertyMedia.updateMany({ propertyId: current.propertyId, _id: { $ne: row._id }, active: true }, { $set: { isCover: false } }, { session });
-        const output = toStored(row as PropertyMediaRecord & { _id: Types.ObjectId });
-        await auditWrite('property_media.processing', output.id, current, output, input.metadata, session);
-        await syncCover(output.propertyId, session);
-        return output;
+        return finishProcessing(current, input, session);
       });
       return media ? { kind: 'written' as const, media } : { kind: 'version_conflict' as const };
     },
@@ -151,9 +199,10 @@ export function createMongoosePropertyMediaRepository(connection: Connection, mo
       if (drafts && await editing(input.propertyId)) return drafts.markDeleted(input);
       return tx(async session => {
         if (!await lockProperty(input.propertyId, session)) return { kind: 'version_conflict' as const };
-        const row = await models.PropertyMedia.findOneAndUpdate({ _id: input.mediaId, propertyId: input.propertyId, providerId: input.providerId, active: true }, { $set: { active: false, isCover: false, processingState: 'deleted', updatedAt: input.metadata.changedAt }, $inc: { version: 1 } }, { new: true, runValidators: true, lean: true, session });
-        if (!row) return { kind: 'not_found' as const };
-        const media = toStored(row as PropertyMediaRecord & { _id: Types.ObjectId }); await auditWrite('property_media.delete', media.id, null, media, input.metadata, session); await syncCover(input.propertyId, session); return { kind: 'written' as const, media };
+        const media = await deleteMedia(input, session);
+        if (!media) return { kind: 'not_found' as const };
+        await syncCover(input.propertyId, session);
+        return { kind: 'written' as const, media };
       });
     }
   };

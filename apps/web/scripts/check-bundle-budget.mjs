@@ -98,7 +98,8 @@ const maxJavaScriptChunkBytes = 650 * 1024;
 // 1,882 bytes to the 2,822,110-byte baseline; allow two KiB, retaining route/chunk caps.
 // Administrative category/type editing and published-owner draft handling add
 // about four KiB. Reserve four KiB; keep individual chunk and stylesheet caps.
-const maxJavaScriptBytes = 2_763 * 1024 + 128;
+// Safe photo replacement and bilingual upload feedback add about 1.2 KiB.
+const maxJavaScriptBytes = 2_764 * 1024 + 640;
 // Vite emits one base stylesheet and mutually exclusive feature stylesheets.
 // Summing public, seeker, provider, and Admin CSS rejects healthy code splitting:
 // no browser route downloads all four feature chunks. Enforce the largest route

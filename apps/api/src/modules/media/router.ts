@@ -98,7 +98,23 @@ export function createPropertyMediaRouter(dependencies: PropertyMediaRouterDepen
     try { const propertyId = propertyMediaObjectIdSchema.parse(id(request.params.propertyId)); response.json(toSuccessResponse({ items: await dependencies.service.list(claims(response), propertyId) }, context(request).requestId)); }
     catch (error) { sendError(request, response, error); }
   });
-  router.post(['/provider/properties/:propertyId/media', '/admin/properties/:propertyId/media'], async (request, response) => { try { const propertyId = propertyMediaObjectIdSchema.parse(id(request.params.propertyId)); const length = contentLength(request); const headers = propertyMediaUploadHeadersSchema.parse({ kind: request.get('x-media-kind'), filename: filename(request), contentType: request.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase(), ...(length !== undefined ? { contentLength: length } : {}) }); response.status(201).json(toSuccessResponse(await dependencies.service.upload(claims(response), propertyId, headers, request, context(request)), context(request).requestId)); } catch (error) { sendError(request, response, error); } });
+  router.post(['/provider/properties/:propertyId/media', '/admin/properties/:propertyId/media'], async (request, response) => {
+    try {
+      const propertyId = propertyMediaObjectIdSchema.parse(id(request.params.propertyId));
+      const length = contentLength(request);
+      const headers = propertyMediaUploadHeadersSchema.safeParse({
+        kind: request.get('x-media-kind'), filename: filename(request),
+        contentType: request.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase(),
+        ...(length !== undefined ? { contentLength: length } : {})
+      });
+      if (!headers.success) throw new PropertyMediaServiceError('MEDIA_INVALID_UPLOAD');
+      const current = context(request);
+      const replaceMediaId = request.get('x-replace-media-id');
+      if (replaceMediaId !== undefined) current.replaceMediaId = propertyMediaObjectIdSchema.parse(replaceMediaId);
+      const uploaded = await dependencies.service.upload(claims(response), propertyId, headers.data, request, current);
+      response.status(201).json(toSuccessResponse(uploaded, current.requestId));
+    } catch (error) { sendError(request, response, error); }
+  });
   router.patch(['/provider/properties/:propertyId/media/order', '/admin/properties/:propertyId/media/order'], async (request, response) => { try { const propertyId = propertyMediaObjectIdSchema.parse(id(request.params.propertyId)); const current = context(request); response.status(200).json(toSuccessResponse({ items: await dependencies.service.reorder(claims(response), propertyId, propertyMediaOrderSchema.parse(request.body ?? {}), current) }, current.requestId)); } catch (error) { sendError(request, response, error); } });
   router.delete(['/provider/properties/:propertyId/media/:assetId', '/admin/properties/:propertyId/media/:assetId'], async (request, response) => { try { const propertyId = propertyMediaObjectIdSchema.parse(id(request.params.propertyId)); const mediaId = propertyMediaObjectIdSchema.parse(id(request.params.assetId)); const current = context(request); response.status(200).json(toSuccessResponse(await dependencies.service.remove(claims(response), propertyId, mediaId, current), current.requestId)); } catch (error) { sendError(request, response, error); } });
   return router;

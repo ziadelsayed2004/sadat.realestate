@@ -12106,6 +12106,16 @@
               "type": "string"
             },
             "description": "URI-encoded administrative edit reason, 5 to 500 characters."
+          },
+          {
+            "name": "x-replace-media-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}$"
+            },
+            "description": "Ready media on the same property and of the same kind. A clean upload replaces it atomically, preserving its position and cover status."
           }
         ],
         "requestBody": {

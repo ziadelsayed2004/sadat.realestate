@@ -427,3 +427,67 @@ it('uploads a cover without a typed reason and refreshes the persisted public im
   expect(uploads).toBe(1);
   expect(screen.getByText('Cover image')).toBeVisible();
 });
+
+it('keeps the legacy cover published until its replacement upload succeeds', async () => {
+  const initial = { ...property, imageUrl: 'https://images.example.com/old-cover.jpg' };
+  const media = { id: 'c'.repeat(24), propertyId: property.id, kind: 'image', originalFilename: 'replacement.png', detectedMime: 'image/png', byteSize: 12, sha256: 'd'.repeat(64), sortOrder: 0, isCover: true, processingState: 'ready', active: true, version: 1, createdAt: property.createdAt, updatedAt: property.updatedAt };
+  const imageUrl = `/api/v1/public/properties/${property.id}/media/${media.id}/content`;
+  let current = initial;
+  const saved = vi.fn();
+  const writes: string[] = [];
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => {
+    const path = new URL(String(input), 'http://local').pathname;
+    if (path.endsWith('/media') && init?.method === 'POST') {
+      writes.push('upload');
+      if (writes.length === 1) return new Response('', { status: 503 });
+      current = { ...current, imageUrl, version: 4 };
+      return response(media);
+    }
+    if (path.endsWith(property.id) && init?.method === 'PATCH') {
+      writes.push('patch');
+      current = { ...current, ...JSON.parse(String(init.body)) };
+      return response(current);
+    }
+    if (path.endsWith(property.id)) return response(current);
+    if (path.endsWith('/content')) return new Response('', { status: 404 });
+    return response({ items: [] });
+  }));
+
+  renderWithLocale(<AdminPropertyEditor initialProperty={initial} locale="en" authorization={authorization} onSaved={saved} />, { locale: 'en' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove old image' }));
+  fireEvent.change(screen.getByLabelText('Add image (JPG / PNG, up to 10 MB)'), { target: { files: [new File(['image bytes'], media.originalFilename, { type: 'image/png' })] } });
+  const save = screen.getByRole('button', { name: 'Save changes' });
+  fireEvent.click(save);
+  await screen.findByRole('alert');
+  expect(writes).toEqual(['upload']);
+  expect(current.imageUrl).toBe(initial.imageUrl);
+  expect(screen.getByRole('button', { name: 'Remove' })).toBeVisible();
+
+  fireEvent.click(save);
+  await waitFor(() => expect(saved).toHaveBeenCalledWith(expect.objectContaining({ imageUrl, status: 'published' })));
+  expect(writes).toEqual(['upload', 'upload']);
+});
+
+it('does not delete a photo when re-uploading the same bytes resolves to that photo', async () => {
+  const photo = { id: 'c'.repeat(24), propertyId: property.id, kind: 'image', originalFilename: 'cover.jpg', detectedMime: 'image/jpeg', byteSize: 12, sha256: 'd'.repeat(64), sortOrder: 0, isCover: true, processingState: 'ready', active: true, version: 1, createdAt: property.createdAt, updatedAt: property.updatedAt };
+  const imageUrl = `/api/v1/public/properties/${property.id}/media/${photo.id}/content`;
+  const current = { ...property, imageUrl };
+  const writes: string[] = [];
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => {
+    const path = new URL(String(input), 'http://local').pathname;
+    if (init?.method === 'POST' || init?.method === 'DELETE') {
+      writes.push(init.method);
+      return response(photo);
+    }
+    if (path.endsWith('/content')) return new Response('', { status: 404 });
+    return response(path.endsWith('/media') ? { items: [photo] } : current);
+  }));
+  renderWithLocale(<AdminPropertyEditor initialProperty={current} locale="en" authorization={authorization} onSaved={() => undefined} />, { locale: 'en' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+  fireEvent.change(screen.getByLabelText('Add image (JPG / PNG, up to 10 MB)'), { target: { files: [new File(['image bytes'], photo.originalFilename, { type: 'image/jpeg' })] } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Changes saved'));
+  expect(writes).toEqual(['POST']);
+  expect(screen.getAllByText('Cover image', { exact: true })).toHaveLength(1);
+});

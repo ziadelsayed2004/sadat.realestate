@@ -8939,6 +8939,12 @@
               {
                 "key": "x-edit-reason",
                 "value": "Update%20property%20photos"
+              },
+              {
+                "key": "x-replace-media-id",
+                "value": "000000000000000000000000",
+                "disabled": true,
+                "description": "Enable and set to the active media ID for a replacement of the same kind."
               }
             ],
             "body": {
@@ -8962,7 +8968,7 @@
                 }
               ]
             },
-            "description": "Requires an isolated verified provider session and a safe JPEG/PNG/floor-plan fixture.",
+            "description": "Requires a verified administrator with property management permission and a valid media fixture.",
             "auth": {
               "type": "bearer",
               "bearer": [

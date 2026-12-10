@@ -18,7 +18,16 @@ function fixture(scanner = createDeterministicMalwareScanner('clean'), settings:
   const rows = new Map<string, StoredPropertyMedia>(); const storage = createInMemoryStorageAdapter();
   const repository: PropertyMediaRepository = {
     async findOwnedProperty(owner, target) { return owner === provider && target === property ? { id: property, status: 'draft', active: true } : null; },
-    async create(input) { const current = [...rows.values()].find(row => row.sha256 === input.sha256 && row.active); if (current) return { kind: 'replay', media: current }; if ([...rows.values()].filter(row => row.active).length >= input.capacity) return { kind: 'capacity' }; const value = media({ id: mediaId, propertyId: input.propertyId, kind: input.kind, originalFilename: input.originalFilename, detectedMime: input.detectedMime, byteSize: input.byteSize, sha256: input.sha256, storageKey: input.storageKey, processingState: 'processing', isCover: rows.size === 0 && input.kind === 'image', sortOrder: rows.size }); rows.set(value.id, value); return { kind: 'written', media: value }; },
+    async create(input) {
+      const ready = [...rows.values()].filter(row => row.active && row.processingState === 'ready');
+      const replay = ready.find(row => row.sha256 === input.sha256);
+      if (replay) return { kind: 'replay', media: replay };
+      if (ready.length >= input.capacity) return { kind: 'capacity' };
+      const id = rows.size ? rows.size.toString(16).padStart(24, '0') : mediaId;
+      const value = media({ id, propertyId: input.propertyId, kind: input.kind, originalFilename: input.originalFilename, detectedMime: input.detectedMime, byteSize: input.byteSize, sha256: input.sha256, storageKey: input.storageKey, processingState: input.scanned ? 'ready' : 'processing', isCover: ready.length === 0 && input.kind === 'image', sortOrder: ready.length });
+      rows.set(value.id, value);
+      return { kind: 'written', media: value };
+    },
     async updateProcessing(input) { const current = rows.get(input.mediaId); if (!current) return { kind: 'not_found' }; const value = { ...current, processingState: input.state, ...(input.failureCode ? { failureCode: input.failureCode } : {}), version: current.version + 1, updatedAt: input.metadata.changedAt }; rows.set(value.id, value); return { kind: 'written', media: value }; },
     async listOwned(owner, target) { return owner === provider && target === property ? [...rows.values()] : []; },
     async listPublic() { return [...rows.values()].filter(row => row.active && row.processingState === 'ready').map(({ storageKey: _storageKey, createdAt, updatedAt, ...value }) => ({ ...value, createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString() })); },
@@ -26,7 +35,8 @@ function fixture(scanner = createDeterministicMalwareScanner('clean'), settings:
     async reorder(input) { const out = input.changes.items.map(item => { const current = rows.get(item.mediaId); if (!current) return { kind: 'not_found' as const }; const value = { ...current, sortOrder: item.sortOrder, ...(item.isCover !== undefined ? { isCover: item.isCover } : {}), version: current.version + 1, updatedAt: input.metadata.changedAt }; rows.set(value.id, value); return { kind: 'written' as const, media: value }; }); return out; },
     async markDeleted(input) { const current = rows.get(input.mediaId); if (!current) return { kind: 'not_found' }; const value = { ...current, active: false, isCover: false, processingState: 'deleted' as const, version: current.version + 1, updatedAt: input.metadata.changedAt }; rows.set(value.id, value); return { kind: 'written', media: value }; }
   };
-  return { repository, storage, scanner, rows, service: createPropertyMediaService({ repository, storage, scanner, settings: { async read() { return settings; } }, now: () => now, createObjectKey: () => 'quarantine/' + 'b'.repeat(32) }) };
+  let objectCount = 0;
+  return { repository, storage, scanner, rows, service: createPropertyMediaService({ repository, storage, scanner, settings: { async read() { return settings; } }, now: () => now, createObjectKey: () => 'quarantine/' + (++objectCount).toString(16).padStart(32, '0') }) };
 }
 
 test('validates strict media kinds, MIME policy, ordering, and mass-assignment rejection', () => {
@@ -51,6 +61,7 @@ test('uploads a real MP4, lists and deletes it, checks scanning and rejects vide
   assert.equal(propertyMediaUploadHeadersSchema.safeParse({ kind: 'video', filename: 'photo.jpg', contentType: 'image/jpeg' }).success, false);
   const failed = fixture(createDeterministicMalwareScanner('infected'));
   await assert.rejects(failed.service.upload(claims(), property, { kind: 'video', filename: 'tour.mp4', contentType: 'video/mp4' }, Readable.from(video), { requestId: 'infected-video', traceId: 'a'.repeat(32) }), error => error instanceof PropertyMediaServiceError && error.code === 'MEDIA_PROCESSING_FAILED');
+  assert.equal(failed.rows.size, 0);
   assert.equal((await service.remove(claims(), property, uploaded.id, { requestId: 'remove-video', traceId: 'a'.repeat(32) })).active, false);
 });
 
@@ -78,6 +89,32 @@ test('enforces the configured image count, MIME, and byte-size policy', async ()
   await oneImage.service.upload(claims(), property, { kind: 'image', filename: 'photo.jpg', contentType: 'image/jpeg' }, Readable.from(bytes), { requestId: 'media-policy-first', traceId: '2'.repeat(32) });
   const secondBytes = Buffer.from([0xff, 0xd8, 0xff, 0x01, 0xff, 0xd9]);
   await assert.rejects(oneImage.service.upload(claims(), property, { kind: 'image', filename: 'second.jpg', contentType: 'image/jpeg' }, Readable.from(secondBytes), { requestId: 'media-policy-capacity', traceId: '3'.repeat(32) }), error => error instanceof PropertyMediaServiceError && error.code === 'MEDIA_CAPACITY');
+});
+
+test('retries a scanned property photo after a failed write and ignores stale unready rows', async () => {
+  const f = fixture(createDeterministicMalwareScanner('clean'), { ...DEFAULT_PROPERTY_RUNTIME_SETTINGS, maxImages: 1 });
+  f.rows.set(mediaId, media({ sha256: 'b'.repeat(64), processingState: 'processing', isCover: false }));
+  const results: Array<{ key: string; ready: boolean }> = [];
+  const create = f.repository.create;
+  f.repository.create = async input => {
+    results.push({ key: input.storageKey, ready: input.scanned === true });
+    assert.equal(f.storage.has(input.storageKey), true);
+    if (results.length === 1) throw new Error('Temporary database failure');
+    return create(input);
+  };
+  const headers = { kind: 'image', filename: 'retry.jpg', contentType: 'image/jpeg' } as const;
+  const context = { requestId: 'media-retry', traceId: 'a'.repeat(32) };
+  await assert.rejects(f.service.upload(claims(), property, headers, Readable.from(bytes), context), error => error instanceof PropertyMediaServiceError && error.code === 'MEDIA_PROCESSING_FAILED');
+  assert.equal(f.rows.size, 1);
+  assert.equal(f.storage.has(results[0]!.key), false);
+  const recovered = await f.service.upload(claims(), property, headers, Readable.from(bytes), context);
+  assert.equal(recovered.processingState, 'ready');
+  assert.equal(f.storage.has(results[1]!.key), true);
+  const replay = await f.service.upload(claims(), property, headers, Readable.from(bytes), context);
+  assert.equal(replay.id, recovered.id);
+  assert.deepEqual(results.map(item => item.ready), [true, true, true]);
+  assert.equal(f.storage.has(results[1]!.key), true);
+  assert.equal(f.storage.has(results[2]!.key), false);
 });
 
 
