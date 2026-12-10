@@ -7,7 +7,7 @@
 
 :root {
   --scrollbar-thumb: var(--color-brand-primary);
-  --scrollbar-track: var(--color-brand-soft);
+  --scrollbar-track: transparent;
 
   color: var(--color-text);
   background: var(--color-page-background);
@@ -16,9 +16,6 @@
   text-rendering: optimizeLegibility;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-}
-
-:root, body {
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
@@ -34,7 +31,7 @@
 }
 
 @media (forced-colors: active) {
-  :root, body {
+  :root {
     scrollbar-color: auto;
   }
 }
@@ -44,8 +41,6 @@
 }
 
 body {
-  --scrollbar-track: transparent;
-
   min-inline-size: min(320px, 100%);
   min-height: 100vh;
   margin: 0;
