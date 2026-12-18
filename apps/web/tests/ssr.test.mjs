@@ -175,8 +175,15 @@ const teamData = {
   items: [{ key: 'leader', title: { en: 'Platform lead' }, name: { en: 'Published team member' }, role: { en: 'Platform lead' }, bio: { en: 'A public biography.' }, order: 0 }]
 };
 
+test('SSR starts the homepage in Arabic RTL on a first visit', async () => {
+  const result = await render('/');
+  assert.equal(result.locale, 'ar');
+  assert.equal(result.direction, 'rtl');
+  assert.match(result.html, /data-locale="ar"/);
+});
+
 test('SSR renders the public shell with requested locale and LTR direction', async () => {
-  const result = await render('/properties?lang=en', { acceptLanguage: 'ar' });
+  const result = await render('/properties?lang=en');
   assert.equal(result.statusCode, 200);
   assert.equal(result.locale, 'en');
   assert.equal(result.direction, 'ltr');
@@ -189,7 +196,7 @@ test('SSR renders the public shell with requested locale and LTR direction', asy
 });
 
 test('SSR keeps protected dashboard routes stable while session restoration is pending', async () => {
-  const result = await render('/admin/audit-logs', { acceptLanguage: 'ar' });
+  const result = await render('/admin/audit-logs');
   assert.equal(result.statusCode, 200);
   assert.equal(result.locale, 'ar');
   assert.equal(result.direction, 'rtl');
@@ -199,16 +206,16 @@ test('SSR keeps protected dashboard routes stable while session restoration is p
 });
 
 test('SSR uses the locale preference when the URL has no explicit language', async () => {
-  const preferred = await render('/properties', { acceptLanguage: 'en', preferredLocale: 'ar' });
-  const explicit = await render('/properties?lang=en', { acceptLanguage: 'ar', preferredLocale: 'ar' });
-  assert.equal(preferred.locale, 'ar');
-  assert.equal(preferred.direction, 'rtl');
-  assert.equal(explicit.locale, 'en');
-  assert.equal(explicit.direction, 'ltr');
+  const preferred = await render('/properties', { preferredLocale: 'en' });
+  const explicit = await render('/properties?lang=ar', { preferredLocale: 'en' });
+  assert.equal(preferred.locale, 'en');
+  assert.equal(preferred.direction, 'ltr');
+  assert.equal(explicit.locale, 'ar');
+  assert.equal(explicit.direction, 'rtl');
 });
 
 test('SSR returns a real 404 result for unknown routes', async () => {
-  const result = await render('/missing-route', { acceptLanguage: 'fr-FR' });
+  const result = await render('/missing-route');
   assert.equal(result.statusCode, 404);
   assert.equal(result.locale, 'ar');
   assert.match(result.html, /data-state="error"/);

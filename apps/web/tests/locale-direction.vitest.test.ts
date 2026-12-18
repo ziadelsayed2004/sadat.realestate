@@ -52,7 +52,7 @@ describe('three-locale and direction release matrix', () => {
   it('keeps locale persistence and direction synchronized for every supported locale', () => {
     for (const locale of locales) {
       const storage = new MemoryStorage(locale);
-      const store = new LocaleStore({ storage, explicitLocale: 'ar', acceptLanguage: 'en' });
+      const store = new LocaleStore({ storage, explicitLocale: 'ar' });
       expect(store.getSnapshot()).toEqual({ locale, direction: directionForLocale(locale) });
 
       const target = locale === 'ar' ? 'en' : 'ar';

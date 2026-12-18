@@ -5,7 +5,7 @@ import { articleListQuerySchema, articlePublicListDataSchema, articlePublicSchem
 import { App } from './app.js';
 import { installPublicNavigation } from './public-navigation.ts';
 import { AuthClient } from '../auth/index.ts';
-import { applyLocaleToDocument, createBrowserLocaleStore, LOCALE_CHANGE_EVENT, normalizeLocale, persistLocaleCookie, replaceLocaleInUrl } from '../localization/index.js';
+import { applyLocaleToDocument, createBrowserLocaleStore, LOCALE_CHANGE_EVENT, normalizeLocale, replaceLocaleInUrl } from '../localization/index.js';
 import type { PublicDeveloperProfileInitialState, PublicPropertyComparisonInitialState, PublicPropertyDetailsInitialState } from '../public/index.ts';
 
 const root = document.getElementById('app');
@@ -13,13 +13,11 @@ if (root === null) throw new Error('SSR root element is missing');
 
 const localeStore = createBrowserLocaleStore({
   explicitLocale: document.documentElement.lang,
-  acceptLanguage: navigator.language,
   preferExplicitLocale: true
 });
 const { locale } = localeStore.getSnapshot();
 applyLocaleToDocument(locale);
-localeStore.setLocale(locale);
-persistLocaleCookie(locale);
+if (normalizeLocale(new URLSearchParams(window.location.search).get('lang'))) localeStore.setLocale(locale);
 
 function readHomepageBootstrap(source: Document = document): PublicHomepageData | undefined {
   const element = source.getElementById('sadat-public-homepage-data');

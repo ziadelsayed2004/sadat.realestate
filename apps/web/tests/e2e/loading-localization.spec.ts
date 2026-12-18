@@ -6,6 +6,25 @@ declare global {
   }
 }
 
+test.use({ locale: 'en-US' });
+
+test('a new visitor on an English device gets Arabic and can save English', async ({ page }) => {
+  const response = await page.goto('/', { waitUntil: 'networkidle' });
+  expect(await response?.text()).toContain('<html lang="ar" dir="rtl"');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.locator('[data-surface="public"][data-locale="ar"]')).toBeVisible();
+
+  const menu = page.locator('.public-homepage__menu-toggle');
+  if (await menu.isVisible()) await menu.click();
+  await page.locator('.public-homepage__header .custom-locale-pill-btn:visible').click();
+  await page.getByRole('listbox').getByRole('option', { name: 'English', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+});
+
 test('Arabic is established before the first rendered frame and remains stable', async ({ context, page }) => {
   await context.addCookies([{ name: 'sadat-real-estate.locale', value: 'en', domain: '127.0.0.1', path: '/' }]);
   await page.addInitScript(() => {

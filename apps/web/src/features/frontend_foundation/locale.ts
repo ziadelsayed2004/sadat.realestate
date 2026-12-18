@@ -1,15 +1,9 @@
 import { localizeCopy } from '../localization/copy-catalog.ts';
-import {
-  DEFAULT_CONTENT_LOCALE,
-  LOCALE_DIRECTIONS,
-  SUPPORTED_LOCALES,
-  type SupportedLocale,
-  type TextDirection
-} from '@sadat-real-estate/contracts';
+import type { SupportedLocale } from '@sadat-real-estate/contracts';
 import type { Surface } from '../../routes/route-table.js';
 import type { FoundationState } from './state-model.js';
 
-const supportedLocaleSet = new Set<string>(SUPPORTED_LOCALES);
+export { directionForLocale, isSupportedLocale, resolveLocale } from '../localization/runtime.js';
 
 export interface FoundationCopy {
   readonly brand: string;
@@ -81,34 +75,6 @@ const copyByLocale: Readonly<Record<SupportedLocale, FoundationCopy>> = {
       permission: { title: 'Authentication required', body: 'Sign in to continue to your account.' }
     }
   },};
-
-function normalizeLocale(value: unknown): SupportedLocale | undefined {
-  if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
-  if (supportedLocaleSet.has(trimmed)) return trimmed as SupportedLocale;
-  const normalized = trimmed.toLowerCase();
-  if (normalized.startsWith('ar')) return 'ar';
-  if (normalized.startsWith('en')) return 'en';
-  return undefined;
-}
-
-export function isSupportedLocale(value: unknown): value is SupportedLocale {
-  return normalizeLocale(value) !== undefined;
-}
-
-export function resolveLocale(explicitLocale?: string | null, acceptLanguage?: string | null): SupportedLocale {
-  const explicit = normalizeLocale(explicitLocale);
-  if (explicit !== undefined) return explicit;
-  for (const candidate of (acceptLanguage ?? '').split(',')) {
-    const locale = normalizeLocale(candidate.split(';', 1)[0]);
-    if (locale !== undefined) return locale;
-  }
-  return DEFAULT_CONTENT_LOCALE;
-}
-
-export function directionForLocale(locale: SupportedLocale): TextDirection {
-  return LOCALE_DIRECTIONS[locale];
-}
 
 export function getFoundationCopy(locale: SupportedLocale): FoundationCopy {
   return localizeCopy('frontend_foundation/locale#getFoundationCopy', locale, copyByLocale[locale]);

@@ -9,7 +9,8 @@ import { getCommunityCopy, loadPublicCommunity, parseCommunityListQuery } from '
 import { canonicalPathForUrl, createPublicSeo, loadPublicSeoSettings, normalizePublicOrigin, type PublicSeoMetadata } from '../seo/index.ts';
 import { App } from './app.js';
 import { DEFAULT_PUBLIC_SEO_SETTINGS } from '@sadat-real-estate/contracts';
-import { directionForLocale, getFoundationCopy, resolveLocale } from './locale.js';
+import { directionForLocale, normalizeLocale, resolveLocale } from '../localization/runtime.js';
+import { getFoundationCopy } from './locale.js';
 
 export type ServerRenderSeo = PublicSeoMetadata;
 export { createRobotsTxt, createSitemapXml, loadPublicSeoSettings } from '../seo/index.ts';
@@ -17,7 +18,6 @@ export { createRobotsTxt, createSitemapXml, loadPublicSeoSettings } from '../seo
 export interface ServerRenderOptions {
   readonly clientAddress?: string;
   readonly priceRounding?: boolean;
-  readonly acceptLanguage?: string;
   readonly preferredLocale?: string;
   readonly apiOrigin?: string;
   readonly publicOrigin?: string;
@@ -229,7 +229,7 @@ function applyPublicSeoSettings(seo: ServerRenderSeo, settings: PublicSeoSetting
 
 export async function render(url: string, options: ServerRenderOptions = {}): Promise<ServerRenderResult> {
   const parsedUrl = new URL(url, 'http://sadat.local');
-  const locale = resolveLocale(parsedUrl.searchParams.get('lang') ?? options.preferredLocale, options.acceptLanguage);
+  const locale = normalizeLocale(parsedUrl.searchParams.get('lang')) ?? resolveLocale(options.preferredLocale);
   const route = resolveRoute(url);
   const apiClient = new ApiClient({ ...(options.apiOrigin ? { baseUrl: options.apiOrigin } : {}), ...(options.clientAddress ? { headers: { 'x-forwarded-for': options.clientAddress } } : {}) });
   const priceRoundingPromise = options.priceRounding !== undefined ? Promise.resolve(options.priceRounding) : options.apiOrigin && route.kind === 'matched' && route.surface === 'public'

@@ -7,10 +7,10 @@ import { RouteStateView } from '../src/features/frontend_foundation/route-state.
 import { FOUNDATION_STATES } from '../src/features/frontend_foundation/state-model.ts';
 import { ROUTE_DEFINITIONS, resolveRoute } from '../src/routes/route-table.ts';
 
-test('locale resolution keeps Arabic RTL and maps supported LTR locales', () => {
-  assert.equal(resolveLocale(undefined, 'ar-EG, en;q=0.8'), 'ar');
-  assert.equal(resolveLocale(undefined, 'en-US,en;q=0.8'), 'en');
-  assert.equal(resolveLocale(undefined, 'fr-FR,fr;q=0.8'), 'ar');
+test('locale resolution defaults to Arabic RTL and respects an explicit English locale', () => {
+  assert.equal(resolveLocale(), 'ar');
+  assert.equal(resolveLocale('en-US'), 'en');
+  assert.equal(resolveLocale('fr-FR'), 'ar');
   assert.equal(directionForLocale('ar'), 'rtl');
   assert.equal(directionForLocale('en'), 'ltr');
   assert.equal(isSupportedLocale('ar'), true);

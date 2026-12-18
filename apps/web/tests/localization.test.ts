@@ -110,9 +110,9 @@ test('locale normalization preserves approved direction rules and falls back saf
   assert.equal(normalizeLocale('zh'), undefined);
   assert.equal(normalizeLocale('fr-FR'), undefined);
   assert.equal(isSupportedLocale('zh-Hans'), false);
-  assert.equal(resolveLocale(undefined, 'fr-FR, zh;q=0.8'), 'ar');
-  assert.equal(resolveLocale('en-US', 'ar'), 'en');
-  assert.equal(resolveLocale(undefined, 'fr-FR'), 'ar');
+  assert.equal(resolveLocale(), 'ar');
+  assert.equal(resolveLocale('en-US'), 'en');
+  assert.equal(resolveLocale('fr-FR'), 'ar');
   assert.equal(directionForLocale('ar'), 'rtl');
   assert.equal(directionForLocale('en'), 'ltr');
   assert.throws(() => directionForLocale('fr'), /Unsupported locale/);
@@ -120,7 +120,7 @@ test('locale normalization preserves approved direction rules and falls back saf
 
 test('locale store prefers persisted locale, persists safe changes, and notifies subscribers', () => {
   const storage = new MemoryStorage({ [LOCALE_STORAGE_KEY]: 'en' });
-  const store = new LocaleStore({ storage, explicitLocale: 'ar', acceptLanguage: 'fr-FR' });
+  const store = new LocaleStore({ storage, explicitLocale: 'ar' });
   const observed: string[] = [];
   const unsubscribe = store.subscribe((snapshot) => observed.push(`${snapshot.locale}:${snapshot.direction}`));
 

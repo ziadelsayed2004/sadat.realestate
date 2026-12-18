@@ -31,7 +31,6 @@ export interface LocaleSnapshot {
 export interface LocaleStoreOptions {
   readonly storage?: LocaleStorage | null;
   readonly explicitLocale?: unknown;
-  readonly acceptLanguage?: string | null;
   readonly preferExplicitLocale?: boolean;
 }
 
@@ -55,16 +54,8 @@ export function isSupportedLocale(value: unknown): value is SupportedLocale {
   return normalizeLocale(value) !== undefined;
 }
 
-export function resolveLocale(explicitLocale?: unknown, acceptLanguage?: string | null): SupportedLocale {
-  const explicit = normalizeLocale(explicitLocale);
-  if (explicit !== undefined) return explicit;
-
-  for (const candidate of (acceptLanguage ?? '').split(',')) {
-    const locale = normalizeLocale(candidate.split(';', 1)[0]);
-    if (locale !== undefined) return locale;
-  }
-
-  return DEFAULT_CONTENT_LOCALE;
+export function resolveLocale(explicitLocale?: unknown): SupportedLocale {
+  return normalizeLocale(explicitLocale) ?? DEFAULT_CONTENT_LOCALE;
 }
 
 export function directionForLocale(locale: unknown): TextDirection {
@@ -112,7 +103,7 @@ export class LocaleStore {
   public constructor(options: LocaleStoreOptions = {}) {
     this.storage = options.storage;
     const persisted = readPersistedLocale(this.storage);
-    const resolved = resolveLocale(options.explicitLocale, options.acceptLanguage);
+    const resolved = resolveLocale(options.explicitLocale);
     this.snapshot = snapshotFor(options.preferExplicitLocale === true ? resolved : persisted ?? resolved);
   }
 
@@ -147,16 +138,9 @@ export function getBrowserStorage(): LocaleStorage | undefined {
   }
 }
 
-export function createBrowserLocaleStore(options: Omit<LocaleStoreOptions, 'storage'> & { readonly storage?: LocaleStorage | null } = {}): LocaleStore {
-  const storage = Object.prototype.hasOwnProperty.call(options, 'storage')
-    ? options.storage
-    : getBrowserStorage();
-  const storeOptions: { explicitLocale?: unknown; acceptLanguage?: string | null; storage?: LocaleStorage | null; preferExplicitLocale?: boolean } = {};
-  if (options.explicitLocale !== undefined) storeOptions.explicitLocale = options.explicitLocale;
-  if (options.acceptLanguage !== undefined) storeOptions.acceptLanguage = options.acceptLanguage;
-  if (storage !== undefined) storeOptions.storage = storage;
-  if (options.preferExplicitLocale !== undefined) storeOptions.preferExplicitLocale = options.preferExplicitLocale;
-  return new LocaleStore(storeOptions);
+export function createBrowserLocaleStore(options: LocaleStoreOptions = {}): LocaleStore {
+  const { storage = getBrowserStorage() ?? null } = options;
+  return new LocaleStore({ ...options, storage });
 }
 
 export function replaceLocaleInUrl(url: string, locale: SupportedLocale): string {

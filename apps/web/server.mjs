@@ -34,11 +34,6 @@ function getPort() {
   return port;
 }
 
-function getAcceptLanguage(request) {
-  const header = request.headers['accept-language'];
-  return Array.isArray(header) ? header.join(',') : header;
-}
-
 function getPreferredLocale(request) {
   const header = request.headers.cookie;
   const cookie = Array.isArray(header) ? header.join(';') : header;
@@ -448,7 +443,6 @@ async function renderDevelopmentPage(request, response, vite) {
     if (await serveCrawlerDocument(request, response, entry)) return;
     const publicOrigin = requestPublicOrigin(request);
     const result = await entry.render(requestUrl, {
-      acceptLanguage: getAcceptLanguage(request),
       preferredLocale: getPreferredLocale(request),
       apiOrigin: process.env.WEB_API_ORIGIN,
       clientAddress: requestClientAddress(request),
@@ -553,7 +547,6 @@ async function createProductionServer() {
       const requestUrl = request.url ?? '/';
       const publicOrigin = requestPublicOrigin(request);
       const result = await render(requestUrl, {
-        acceptLanguage: getAcceptLanguage(request),
         preferredLocale: getPreferredLocale(request),
         apiOrigin: process.env.WEB_API_ORIGIN,
         clientAddress: requestClientAddress(request),
