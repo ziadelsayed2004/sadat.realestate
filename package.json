@@ -98,7 +98,12 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "eslint": "10.8.1",
-    "typescript-eslint": "8.67.0"
+    "eslint": "10.17.0",
+    "typescript-eslint": "8.76.0"
+  },
+  "allowScripts": {
+    "argon2@0.45.1": true,
+    "esbuild@0.28.2": true,
+    "msw": false
   }
 }

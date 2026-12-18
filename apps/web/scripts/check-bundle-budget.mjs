@@ -101,8 +101,11 @@ const maxJavaScriptChunkBytes = 650 * 1024;
 // about four KiB. Reserve four KiB; keep individual chunk and stylesheet caps.
 // Safe photo replacement and bilingual upload feedback add about 1.2 KiB.
 // Gallery controls, previews and lazy dashboard routes add about 9 KiB.
-const maxJavaScriptBytes = 2_774 * 1024 + 640;
-const maxPublicJavaScriptBytes = 1_330 * 1024;
+// The Zod 4.6.7 security update grows vendor-validation by 22,045 bytes
+// (7.45 kB gzip). Reserve 22 KiB overall. Existing public entry headroom
+// covers all but 5 KiB of that increase. Chunk and CSS caps stay fixed.
+const maxJavaScriptBytes = 2_796 * 1024 + 640;
+const maxPublicJavaScriptBytes = 1_335 * 1024;
 const maxRouteStylesheetBytes = {
   public: 320 * 1024, seeker: 405 * 1024, provider: 445 * 1024, admin: 510 * 1024, userGuide: 667 * 1024
 };

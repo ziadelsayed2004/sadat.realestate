@@ -11,8 +11,8 @@ export const EXPECTED_WORKSPACES = [
 
 export const EXPECTED_ROOT_DEV_DEPENDENCIES = {
   '@eslint/js': '10.0.1',
-  eslint: '10.8.1',
-  'typescript-eslint': '8.67.0'
+  eslint: '10.17.0',
+  'typescript-eslint': '8.76.0'
 };
 
 export const EXPECTED_API_DEPENDENCIES = {
@@ -21,8 +21,8 @@ export const EXPECTED_API_DEPENDENCIES = {
     argon2: '0.45.1',
     express: '5.2.1',
     helmet: '8.3.0',
-    mongoose: '9.9.2',
-    nodemailer: '10.1.2',
+    mongoose: '9.13.6',
+    nodemailer: '10.6.7',
     sharp: '0.35.5'
   },
   devDependencies: {
@@ -36,7 +36,7 @@ export const EXPECTED_API_DEPENDENCIES = {
 };
 
 export const EXPECTED_CONTRACTS_DEPENDENCIES = {
-  dependencies: { zod: '4.4.3' },
+  dependencies: { zod: '4.6.7' },
   devDependencies: {},
   peerDependencies: {}
 };
@@ -57,8 +57,8 @@ export const EXPECTED_WEB_DEPENDENCIES = {
     '@vitejs/plugin-react': '5.0.2',
     jsdom: '29.1.1',
     msw: '2.15.0',
-    vite: '7.3.6',
-    vitest: '4.1.11'
+    vite: '7.3.8',
+    vitest: '4.1.12'
   },
   peerDependencies: {}
 };
