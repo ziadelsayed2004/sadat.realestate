@@ -2223,6 +2223,18 @@
     "apiVersion": "v1"
   },
   {
+    "method": "PATCH",
+    "path": "/api/v1/admin/commission-policies/:policyId",
+    "module": "commissions",
+    "auth": "access-token",
+    "roles": [
+      "admin:commissions.manage"
+    ],
+    "purpose": "Update a commission policy with version checking",
+    "status": "implemented",
+    "apiVersion": "v1"
+  },
+  {
     "method": "GET",
     "path": "/api/v1/admin/account-commissions/:accountId",
     "module": "commissions",
@@ -3101,6 +3113,18 @@
       "admin:community.moderate"
     ],
     "purpose": "Create an audited community category",
+    "status": "implemented",
+    "apiVersion": "v1"
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/v1/admin/community/categories/:categoryKey",
+    "module": "community",
+    "auth": "access-token",
+    "roles": [
+      "admin:community.moderate"
+    ],
+    "purpose": "Remove a community category while retaining labels on existing posts",
     "status": "implemented",
     "apiVersion": "v1"
   },
