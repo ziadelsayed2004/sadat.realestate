@@ -55,6 +55,7 @@ test('projects approved organizations with only published projects and active pr
   const service = createPublicOrganizationService({ repository: { async list() { return { items: [source(), source({ id: secondId, slug: 'other-company', providerStatus: 'approved' }), source({ slug: 'unapproved-company', status: 'pending_review' })], total: 3 }; }, async findBySlug() { return source(); } } });
   const result = await service.list({});
   assert.deepEqual(result.items.map(item => item.slug), ['other-company', 'trusted-company']);
+  assert.equal(result.total, 2);
   assert.equal(result.items[0]?.verified, true);
   const profile = await service.get('trusted-company');
   assert.deepEqual(profile?.projects.map(item => item.slug), ['published-project']);
@@ -76,6 +77,71 @@ test('an empty optional description cannot hide an approved company or its indep
   const row = source({ description: { ar: '', en: 'A valid company description' } });
   const service = createPublicOrganizationService({ repository: { async list() { return { items: [row], total: 1 }; }, async findBySlug() { return row; } } });
   assert.deepEqual((await service.get(row.slug))?.description, { en: 'A valid company description' });
+});
+
+test('clearing a published project description keeps the sixth developer searchable and its profile reachable', async () => {
+  const db = database('developer_company');
+  db.rows.provider_identity_subscriptions = [{ _id: account, status: 'active', paymentConfirmed: true, startAt: new Date('2020-01-01'), endAt: new Date('2099-01-01') }];
+  const company = { _id: new Types.ObjectId(), providerId: profileId, kind: 'developer_company', slug: 'developer-04', name: { ar: 'فيكتورز للتطوير العقاري', en: 'Vectors Developments' }, status: 'approved' };
+  db.rows.organizations = [
+    ...[1, 2, 3, 5, 6].map(index => ({ ...company, _id: new Types.ObjectId(), name: localized, slug: `developer-0${index}` })),
+    company
+  ];
+  db.rows.projects = [{ _id: new Types.ObjectId(), organizationId: company._id, name: localized, description: null, slug: 'published-project', status: 'published' }];
+  const service = createPublicOrganizationService({ repository: createMongoosePublicOrganizationRepository(db.connection) });
+  const list = await service.list({});
+  assert.deepEqual([list.total, list.items.length], [6, 6]);
+  for (const search of ['فيكتور', 'Vectors']) {
+    const result = await service.list({ search });
+    assert.equal(result.total, 1);
+    assert.deepEqual(result.items.map(card => card.slug), [company.slug]);
+    assert.equal(result.items[0]?.projectCount, 1);
+  }
+  const profile = await service.get(company.slug);
+  assert.equal(profile?.projects[0]?.slug, 'published-project');
+  assert.equal(profile?.projects[0]?.description, undefined);
+
+  // An unusable company identity cannot take a slot on any page.
+  db.rows.organizations.push({ ...company, _id: new Types.ObjectId(), name: {}, slug: 'developer-00' });
+  const page = await service.list({ limit: 1, page: 4 });
+  assert.equal(page.total, 6);
+  assert.equal(page.items[0]?.slug, company.slug);
+  assert.equal((await service.list({ limit: 1, page: 7 })).total, 6);
+  assert.equal(await service.get('developer-00'), null);
+});
+
+test('invalid linked records are isolated and counts reflect the remaining published content', async () => {
+  const row = source({ logoUrl: 'invalid image', name: { ar: 'شركة', en: '' }, locations: [{}, { en: 'Sadat City' }] });
+  row.projects[0]!.description = { ar: 'وصف', en: ' ' };
+  row.projects[0]!.website = 'invalid url';
+  row.projects.push({ ...row.projects[0]!, id: 'a'.repeat(24), slug: 'bad slug' });
+  row.properties[0]!.imageUrl = 'invalid image';
+  row.properties.push({ ...row.properties[0]!, id: 'b'.repeat(24), name: {}, transactionType: 'rent' });
+  const service = createPublicOrganizationService({ repository: { async list() { return { items: [row], total: 1 }; }, async findBySlug() { return row; } } });
+  const card = (await service.list({})).items[0];
+  assert.deepEqual(card?.name, { ar: 'شركة' });
+  assert.deepEqual(card?.locations, [{ en: 'Sadat City' }]);
+  assert.equal(card?.logoUrl, undefined);
+  assert.deepEqual([card?.projectCount, card?.propertyCount], [1, 1]);
+  const profile = await service.get(row.slug);
+  assert.deepEqual(profile?.projects.map(item => item.description), [{ ar: 'وصف' }]);
+  assert.equal(profile?.projects[0]?.website, undefined);
+  assert.deepEqual(profile?.properties.map(item => item.slug), ['published-home']);
+  assert.equal(profile?.properties[0]?.imageUrl, undefined);
+  assert.deepEqual(profile?.stats, { publishedProjects: 1, availableProperties: 1, saleProperties: 1, rentalProperties: 0 });
+});
+
+test('profile-only fields never enter directory cards or block valid profile sections', async () => {
+  const row = source({ contactPhone: '+201234567890', whatsappUrl: 'bad link', activeAreas: [{ ar: 'السادات' }, {}], soldUnits: -1, totalUnits: 15 });
+  const service = createPublicOrganizationService({ repository: { async list() { return { items: [row], total: 1 }; }, async findBySlug() { return row; } } });
+  const card = (await service.list({})).items[0]!;
+  for (const key of ['contactPhone', 'whatsappUrl', 'providerId', 'projects', 'properties', 'stats']) assert.equal(key in card, false);
+  const profile = await service.get(row.slug);
+  assert.equal(profile?.contactPhone, row.contactPhone);
+  assert.equal(profile?.whatsappUrl, undefined);
+  assert.deepEqual(profile?.activeAreas, [{ ar: 'السادات' }]);
+  assert.equal(profile?.stats.soldUnits, undefined);
+  assert.equal(profile?.stats.totalUnits, 15);
 });
 
 test('developer directory requires a current paid subscription; contact still requires commission acknowledgement', async () => {

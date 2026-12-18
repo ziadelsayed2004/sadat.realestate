@@ -3,23 +3,114 @@ import { unexpiredPropertyFilter } from '../settings/property-policy.js';
 import { visiblePublicOrganizations } from '../public/identity.js';
 import { createProviderVisibilityReader, directoryIdentityVisible } from '../provider/visibility.js';
 import { Types, type Connection } from 'mongoose';
-import { localizedTextSchema, organizationSlugSchema, publicOrganizationCardSchema, publicOrganizationDirectoryQuerySchema, publicOrganizationListDataSchema, publicOrganizationProfileSchema, type PublicOrganizationDirectoryQuery, type PublicOrganizationListData, type PublicOrganizationProfile } from '@sadat-real-estate/contracts';
+import { z } from 'zod';
+import {
+  localizedTextSchema, organizationSlugSchema, publicOrganizationCardSchema,
+  publicOrganizationDirectoryQuerySchema, publicOrganizationListDataSchema,
+  publicOrganizationProfileSchema, publicOrganizationProjectSchema,
+  publicOrganizationPropertySchema, publicOrganizationStatsSchema,
+  type PublicOrganizationDirectoryQuery, type PublicOrganizationListData, type PublicOrganizationProfile
+} from '@sadat-real-estate/contracts';
 
 export interface PublicOrganizationProjectSource { id: string; slug: string; name: unknown; imageUrl?: string; imageFit?: 'cover' | 'contain'; description?: unknown; website?: string; locationName?: unknown; statusLabel?: unknown; projectType?: unknown; unitCount?: number; areaLabel?: unknown; priceLabel?: unknown; deliveryLabel?: unknown; sortOrder?: number; status: string }
 export interface PublicOrganizationPropertySource { id: string; slug: string; kind: string; name: unknown; imageUrl?: string; transactionType: string; projectId?: string; status: string; active: boolean }
 export interface PublicOrganizationSource { id: string; providerId: string; kind: string; slug: string; name: unknown; imageUrl?: string; coverFit?: 'cover' | 'contain'; logoUrl?: string; locations?: unknown[]; description?: unknown; activeAreas?: unknown[]; projectTypes?: unknown[]; propertyTypes?: unknown[]; paymentPlans?: unknown[]; totalUnits?: number; availableUnits?: number; soldUnits?: number; reservedUnits?: number; activeAreaCount?: number; lastUpdated?: string; contactPhone?: string; whatsappUrl?: string; contactAddress?: string; directoryOrder?: number; status: string; providerStatus: string; projects: PublicOrganizationProjectSource[]; properties: PublicOrganizationPropertySource[] }
 export interface PublicOrganizationRepository { list(query: PublicOrganizationDirectoryQuery): Promise<{ items: PublicOrganizationSource[]; total: number }>; findBySlug(slug: string): Promise<PublicOrganizationSource | null> }
 
-function project(source: PublicOrganizationProjectSource) { return { id: source.id, slug: source.slug, name: source.name, ...(source.imageFit ? { imageFit: source.imageFit } : {}), ...(source.imageUrl ? { imageUrl: source.imageUrl } : {}), ...(source.description !== undefined ? { description: source.description } : {}), ...(source.website ? { website: source.website } : {}), ...(source.locationName !== undefined ? { locationName: source.locationName } : {}), ...(source.statusLabel !== undefined ? { statusLabel: source.statusLabel } : {}), ...(source.projectType !== undefined ? { projectType: source.projectType } : {}), ...(source.unitCount !== undefined ? { unitCount: source.unitCount } : {}), ...(source.areaLabel !== undefined ? { areaLabel: source.areaLabel } : {}), ...(source.priceLabel !== undefined ? { priceLabel: source.priceLabel } : {}), ...(source.deliveryLabel !== undefined ? { deliveryLabel: source.deliveryLabel } : {}) }; }
-function property(source: PublicOrganizationPropertySource) { return { id: source.id, slug: source.slug, kind: source.kind, name: source.name, ...(source.imageUrl ? { imageUrl: source.imageUrl } : {}), transactionType: source.transactionType, ...(source.projectId ? { projectId: source.projectId } : {}) }; }
-function publicProfile(source: PublicOrganizationSource): PublicOrganizationProfile | null {
+// A translation can be cleared without invalidating the other language.
+const readableText = z.preprocess(value => {
+  if (!value || typeof value !== 'object') return value;
+  const { ar, en } = value as { ar?: unknown; en?: unknown };
+  return {
+    ...(typeof ar === 'string' && ar.trim() ? { ar } : {}),
+    ...(typeof en === 'string' && en.trim() ? { en } : {})
+  };
+}, localizedTextSchema);
+const optionalText = readableText.optional().catch(undefined);
+const textList = (limit: number) => z.array(optionalText)
+  .transform(values => values.filter(value => value !== undefined).slice(0, limit)).optional();
+
+const cardFields = publicOrganizationCardSchema.shape;
+const cardReader = publicOrganizationCardSchema.strip().extend({
+  name: readableText, description: optionalText, locations: textList(8),
+  imageUrl: cardFields.imageUrl.catch(undefined), logoUrl: cardFields.logoUrl.catch(undefined),
+  coverFit: cardFields.coverFit.catch(undefined)
+});
+const identity = cardReader.pick({ id: true, kind: true, slug: true, name: true });
+const projectFields = publicOrganizationProjectSchema.shape;
+const projectReader = publicOrganizationProjectSchema.strip().extend({
+  name: readableText, description: optionalText, locationName: optionalText, statusLabel: optionalText,
+  projectType: optionalText, areaLabel: optionalText, priceLabel: optionalText, deliveryLabel: optionalText,
+  imageUrl: projectFields.imageUrl.catch(undefined), imageFit: projectFields.imageFit.catch(undefined),
+  website: projectFields.website.catch(undefined),
+  unitCount: projectFields.unitCount.catch(undefined)
+});
+const propertyReader = publicOrganizationPropertySchema.strip().extend({
+  name: readableText,
+  imageUrl: publicOrganizationPropertySchema.shape.imageUrl.catch(undefined),
+  projectId: publicOrganizationPropertySchema.shape.projectId.catch(undefined)
+});
+
+const fields = publicOrganizationProfileSchema.shape;
+const stats = publicOrganizationStatsSchema.shape;
+const profileReader = publicOrganizationProfileSchema.strip().extend({
+  activeAreas: textList(8),
+  projectTypes: textList(8), propertyTypes: textList(12), paymentPlans: textList(8),
+  contactPhone: fields.contactPhone.catch(undefined), contactAddress: fields.contactAddress.catch(undefined),
+  whatsappUrl: fields.whatsappUrl.catch(undefined),
+  stats: publicOrganizationStatsSchema.extend({
+    totalUnits: stats.totalUnits.catch(undefined), availableUnits: stats.availableUnits.catch(undefined),
+    soldUnits: stats.soldUnits.catch(undefined), reservedUnits: stats.reservedUnits.catch(undefined),
+    activeAreas: stats.activeAreas.catch(undefined), lastUpdated: stats.lastUpdated.catch(undefined)
+  })
+});
+
+function publicCompany(source: PublicOrganizationSource) {
   if (source.status !== 'approved' || source.providerStatus !== 'approved') return null;
-  // An optional description saved as an empty object must not hide the company.
-  const description = localizedTextSchema.safeParse(source.description && typeof source.description === 'object' ? Object.fromEntries(Object.entries(source.description).filter(([lang, value]) => ['ar', 'en'].includes(lang) && typeof value === 'string' && value.trim())) : undefined);
-  const projects = [...new Map(source.projects.map(value => [value.id, value])).values()].filter(value => value.status === 'published').sort((a,b) => (a.sortOrder !== undefined || b.sortOrder !== undefined ? (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER) : a.slug.localeCompare(b.slug, 'en')) || a.id.localeCompare(b.id, 'en')).map(project);
-  const properties = [...new Map(source.properties.map(value => [value.id, value])).values()].filter(value => value.status === 'published' && value.active).map(property).sort((a,b) => a.slug.localeCompare(b.slug, 'en') || a.id.localeCompare(b.id, 'en'));
-  const parsed = publicOrganizationProfileSchema.safeParse({ id: source.id, kind: source.kind, slug: source.slug, name: source.name, ...(source.coverFit ? { coverFit: source.coverFit } : {}), ...(source.imageUrl ? { imageUrl: source.imageUrl } : {}), ...(source.logoUrl ? { logoUrl: source.logoUrl } : {}), ...(Array.isArray(source.locations) ? { locations: source.locations } : {}), ...(description.success ? { description: description.data } : {}), ...(Array.isArray(source.activeAreas) ? { activeAreas: source.activeAreas } : {}), ...(Array.isArray(source.projectTypes) ? { projectTypes: source.projectTypes } : {}), ...(Array.isArray(source.propertyTypes) ? { propertyTypes: source.propertyTypes } : {}), ...(Array.isArray(source.paymentPlans) ? { paymentPlans: source.paymentPlans } : {}), ...(source.contactPhone ? { contactPhone: source.contactPhone } : {}), ...(source.whatsappUrl ? { whatsappUrl: source.whatsappUrl } : {}), ...(source.contactAddress ? { contactAddress: source.contactAddress } : {}), verified: true, projectCount: projects.length, propertyCount: properties.length, projects, properties, stats:{publishedProjects:projects.length,availableProperties:properties.length,saleProperties:properties.filter((value)=>value.transactionType==='sale').length,rentalProperties:properties.filter((value)=>value.transactionType==='rent').length, ...(source.totalUnits !== undefined ? { totalUnits: source.totalUnits } : {}), ...(source.availableUnits !== undefined ? { availableUnits: source.availableUnits } : {}), ...(source.soldUnits !== undefined ? { soldUnits: source.soldUnits } : {}), ...(source.reservedUnits !== undefined ? { reservedUnits: source.reservedUnits } : {}), ...(source.activeAreaCount !== undefined ? { activeAreas: source.activeAreaCount } : {}), ...(source.lastUpdated ? { lastUpdated: source.lastUpdated } : {})} });
-  return parsed.success ? parsed.data : null;
+  // Project edits can store a cleared description as null. Validate each child
+  // independently so one incomplete record cannot turn the entire profile into a 404.
+  const projects = [...new Map(source.projects.map(value => [value.id, value])).values()]
+    .filter(value => value.status === 'published')
+    .sort((a, b) => (a.sortOrder !== undefined || b.sortOrder !== undefined
+      ? (a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER)
+      : a.slug.localeCompare(b.slug, 'en')) || a.id.localeCompare(b.id, 'en'))
+    .flatMap(value => {
+      const parsed = projectReader.safeParse(value);
+      return parsed.success ? [parsed.data] : [];
+    }).slice(0, 1000);
+  const properties = [...new Map(source.properties.map(value => [value.id, value])).values()]
+    .filter(value => value.status === 'published' && value.active)
+    .flatMap(value => {
+      const parsed = propertyReader.safeParse(value);
+      return parsed.success ? [parsed.data] : [];
+    })
+    .sort((a, b) => a.slug.localeCompare(b.slug, 'en') || a.id.localeCompare(b.id, 'en'))
+    .slice(0, 1000);
+
+  const card = cardReader.safeParse({
+    ...source, verified: true, projectCount: projects.length, propertyCount: properties.length
+  });
+  return card.success ? { card: card.data, projects, properties } : null;
+}
+
+function publicProfile(source: PublicOrganizationSource): PublicOrganizationProfile | null {
+  const company = publicCompany(source);
+  if (!company) return null;
+  const { card, projects, properties } = company;
+  return profileReader.parse({
+    ...source, ...card, projects, properties,
+    stats: {
+      publishedProjects: projects.length, availableProperties: properties.length,
+      saleProperties: properties.filter(value => value.transactionType === 'sale').length,
+      rentalProperties: properties.filter(value => value.transactionType === 'rent').length,
+      ...(source.totalUnits !== undefined ? { totalUnits: source.totalUnits } : {}),
+      ...(source.availableUnits !== undefined ? { availableUnits: source.availableUnits } : {}),
+      ...(source.soldUnits !== undefined ? { soldUnits: source.soldUnits } : {}),
+      ...(source.reservedUnits !== undefined ? { reservedUnits: source.reservedUnits } : {}),
+      ...(source.activeAreaCount !== undefined ? { activeAreas: source.activeAreaCount } : {}),
+      ...(source.lastUpdated ? { lastUpdated: source.lastUpdated } : {})
+    }
+  });
 }
 
 export function createPublicOrganizationService(dependencies: { repository: PublicOrganizationRepository }) {
@@ -27,7 +118,10 @@ export function createPublicOrganizationService(dependencies: { repository: Publ
     async list(unparsedQuery: unknown): Promise<PublicOrganizationListData> {
       const query = publicOrganizationDirectoryQuerySchema.parse(unparsedQuery);
       const result = await dependencies.repository.list(query);
-      const items = result.items.flatMap(source => { const profile = publicProfile(source); return profile ? [{ source, card: publicOrganizationCardSchema.parse({ id: profile.id, kind: profile.kind, slug: profile.slug, name: profile.name, ...(profile.coverFit ? { coverFit: profile.coverFit } : {}), ...(profile.imageUrl ? { imageUrl: profile.imageUrl } : {}), ...(profile.logoUrl ? { logoUrl: profile.logoUrl } : {}), ...(profile.locations ? { locations: profile.locations } : {}), ...(profile.description !== undefined ? { description: profile.description } : {}), verified: profile.verified, projectCount: profile.projectCount, propertyCount: profile.propertyCount }) }] : []; });
+      const items = result.items.flatMap(source => {
+        const company = publicCompany(source);
+        return company ? [{ source, card: company.card }] : [];
+      });
       const ordered = [...items].sort((left, right) => {
         if (query.sort === 'slug' && query.direction === 'asc' && (left.source.directoryOrder !== undefined || right.source.directoryOrder !== undefined)) {
           const leftOrder = left.source.directoryOrder ?? Number.MAX_SAFE_INTEGER;
@@ -39,7 +133,7 @@ export function createPublicOrganizationService(dependencies: { repository: Publ
         const comparison = leftKey.localeCompare(rightKey, 'en') || left.card.slug.localeCompare(right.card.slug, 'en') || left.card.id.localeCompare(right.card.id, 'en');
         return query.direction === 'asc' ? comparison : -comparison;
       }).map(value => value.card);
-      return publicOrganizationListDataSchema.parse({ items: ordered, page: query.page, limit: query.limit, total: result.total });
+      return publicOrganizationListDataSchema.parse({ items: ordered, page: query.page, limit: query.limit, total: result.total - (result.items.length - items.length) });
     },
     async get(unparsedSlug: unknown): Promise<PublicOrganizationProfile | null> {
       const slug = organizationSlugSchema.parse(unparsedSlug);
@@ -67,5 +161,32 @@ const linked = { $or: [{ organizationId: { $in: [new Types.ObjectId(organization
 const [projectRows, propertyRows] = await Promise.all([projects.find({ ...linked, status: 'published' }, { projection: { _id: 1, slug: 1, name: 1, imageUrl: 1, imageFit: 1, description: 1, website: 1, locationName: 1, statusLabel: 1, projectType: 1, unitCount: 1, areaLabel: 1, priceLabel: 1, deliveryLabel: 1, status: 1 } }).sort({ slug: 1, _id: 1 }).limit(1000).toArray(), properties.find({ ...linked, status: 'published', active: true, ...unexpiredPropertyFilter() }, { projection: { _id: 1, slug: 1, kind: 1, name: 1, imageUrl: 1, transactionType: 1, projectId: 1, status: 1, active: 1 } }).sort({ slug: 1, _id: 1 }).limit(1000).toArray()]); const embeddedProjects = Array.isArray(row.profileProjects) ? row.profileProjects.filter(value => value && typeof value === 'object').map(value => value as Row).flatMap(value => { const mapped = mapProject(value); return mapped ? [mapped] : []; }) : []; const embeddedProperties = Array.isArray(row.profileProperties) ? row.profileProperties.filter(value => value && typeof value === 'object').map(value => value as Row).flatMap(value => { const mapped = mapProperty(value); return mapped ? [mapped] : []; }) : []; const coveredProperties = await attachPublicPropertyCovers(connection, propertyRows);
 const picture = row.imageUrl ?? row.logoUrl ?? projectRows.find(project => project.imageUrl)?.imageUrl ?? coveredProperties.find(property => property.imageUrl)?.imageUrl;
 const publicRow = { ...(visibility.contact ? row : { ...row, contactPhone: undefined, whatsappUrl: undefined, contactAddress: undefined }), ...(picture ? { imageUrl: picture } : {}) }; return organization(publicRow, [...embeddedProjects, ...projectRows.flatMap(value => { const mapped = mapProject(value as Row); return mapped ? [mapped] : []; })], [...embeddedProperties, ...coveredProperties.flatMap(value => { const mapped = mapProperty(value as Row); return mapped ? [mapped] : []; })], provider.status); }
-  return { async list(query) { const filter: Row = { status: 'approved', directoryVisible: { $ne: false } }; if (query.kind) filter.kind = query.kind; if (query.search) filter.$or = ['name.ar', 'name.en', 'slug'].map(field => ({ [field]: escapedSearch(query.search!) })); const direction: 1 | -1 = query.direction === 'asc' ? 1 : -1; const sort: Record<string, 1 | -1> = query.sort === 'name' ? { 'name.en': direction, slug: 1, _id: 1 } : { slug: direction, _id: 1 }; const rows = await organizations.find(filter).sort(sort).limit(2000).toArray(); const visibleRows = await visiblePublicOrganizations(connection, rows, 'directory'); const pageRows = visibleRows.slice((query.page - 1) * query.limit, query.page * query.limit); const items = (await Promise.all(pageRows.map(row => hydrate(row as Row)))).flatMap(value => value ? [value] : []); return { items, total: visibleRows.length }; }, async findBySlug(slug) { const row = await organizations.findOne({ slug, status: 'approved' }); return row ? hydrate(row as Row, true) : null; } };
+  return {
+    async list(query) {
+      const filter: Row = { status: 'approved', directoryVisible: { $ne: false } };
+      if (query.kind) filter.kind = query.kind;
+      if (query.search) {
+        const pattern = escapedSearch(query.search);
+        filter.$or = ['name.ar', 'name.en', 'slug'].map(field => ({ [field]: pattern }));
+      }
+      const direction = query.direction === 'asc' ? 1 : -1;
+      const sort: Record<string, 1 | -1> = query.sort === 'name'
+        ? { 'name.en': direction, slug: 1, _id: 1 }
+        : { slug: direction, _id: 1 };
+      const rows = await organizations.find(filter).sort(sort).limit(2000).toArray();
+      // Count and paginate only identifiable companies. Loading projects and
+      // properties remains bounded to the requested page.
+      const candidates = rows.filter(row => identity.safeParse({
+        id: id(row._id), kind: row.kind, slug: row.slug, name: row.name
+      }).success);
+      const visibleRows = await visiblePublicOrganizations(connection, candidates, 'directory');
+      const pageRows = visibleRows.slice((query.page - 1) * query.limit, query.page * query.limit);
+      const items = (await Promise.all(pageRows.map(row => hydrate(row)))).filter(value => value !== null);
+      return { items, total: visibleRows.length - (pageRows.length - items.length) };
+    },
+    async findBySlug(slug) {
+      const row = await organizations.findOne({ slug, status: 'approved' });
+      return row ? hydrate(row, true) : null;
+    }
+  };
 }
