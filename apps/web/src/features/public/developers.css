@@ -700,6 +700,7 @@
 .public-developer-profile__project-grid {
   margin-block-start: 0;
   gap: 1.5rem;
+  align-items: start;
 }
 
 .public-developer-profile__project-card {
@@ -779,14 +780,11 @@
 }
 
 .public-developer-profile__project-content > p {
-  display: -webkit-box;
-  overflow: hidden;
   margin: 0;
   color: var(--color-text-secondary);
   font-size: 0.875rem;
   line-height: 1.7;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  white-space: pre-line;
 }
 
 .public-developer-profile__project-meta {
@@ -1500,7 +1498,6 @@
 .public-developer-directory__placeholder { display: grid; place-content: center; justify-items: center; gap: 12px; width: 100%; height: 100%; min-height: 180px; padding: 20px; box-sizing: border-box; background: #edf4ee; color: #145448; text-align: center; }
 .public-developer-directory__placeholder svg { width: 72px; height: 72px; }
 .public-developer-directory__card-counts a { color: inherit; text-decoration: none; }
-.public-developer-profile__project-content > p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* One responsive header for company and office profiles, without overlapping media. */
 .public-developer-profile__verified-mini { color: #3d7962; }

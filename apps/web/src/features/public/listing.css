@@ -905,6 +905,13 @@
   grid-template-rows: 1fr;
 }
 
+@media (width > 780px) {
+  .public-property-listing__cards.is-list .ui-property-card__media {
+    aspect-ratio: auto;
+    min-block-size: 12rem;
+  }
+}
+
 @media (max-width: 780px) {
   /* A horizontal row turns property photos into narrow strips on phones.
      Keep the full card width for media, independently of the text height. */

@@ -400,12 +400,20 @@ it('saves without a typed reason and records an automatic administrative edit re
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
-it('uploads a cover without a typed reason and refreshes the persisted public image URL', async () => {
+it.each([false, true])('uploads a cover without a typed reason when delivery status changes: %s', async changeDeliveryStatus => {
   const media = { id: 'c'.repeat(24), propertyId: property.id, kind: 'image', originalFilename: 'new-cover.png', detectedMime: 'image/png', byteSize: 12, sha256: 'd'.repeat(64), sortOrder: 0, isCover: true, processingState: 'ready', active: true, version: 1, createdAt: property.createdAt, updatedAt: property.updatedAt };
   const imageUrl = `/api/v1/public/properties/${property.id}/media/${media.id}/content`;
   const saved = vi.fn();
+  const writes: unknown[] = [];
+  let current = property;
   let uploads = 0;
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => {
+    if (init?.method === 'PATCH' && String(input).endsWith(property.id)) {
+      const body = JSON.parse(String(init.body));
+      writes.push(body);
+      current = { ...property, deliveryStatus: body.deliveryStatus, version: 4 };
+      return response(current);
+    }
     if (init?.method === 'POST') {
       uploads++;
       expect(String(input)).toBe(`/api/v1/admin/properties/${property.id}/media`);
@@ -413,18 +421,20 @@ it('uploads a cover without a typed reason and refreshes the persisted public im
       expect(init.body).toBeInstanceOf(File);
       return response(media);
     }
-    if (String(input).endsWith(property.id)) return response({ ...property, imageUrl });
+    if (String(input).endsWith(property.id)) return response({ ...current, imageUrl });
     if (new URL(String(input), 'http://local').pathname.endsWith('/content')) return new Response('', { status: 404 });
     return response({ items: [] });
   }));
   renderWithLocale(<AdminPropertyEditor initialProperty={property} locale="en" authorization={authorization} onSaved={saved} />, { locale: 'en' });
   const input = screen.getByLabelText('Add image (JPG / PNG, up to 10 MB)');
   await waitFor(() => expect(input).toBeEnabled());
+  if (changeDeliveryStatus) fireEvent.change(screen.getByLabelText('Delivery status'), { target: { value: 'ready_to_move' } });
   fireEvent.change(input, { target: { files: [new File(['image bytes'], media.originalFilename, { type: 'image/png' })] } });
   expect(uploads).toBe(0);
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(saved).toHaveBeenCalledWith(expect.objectContaining({ imageUrl, status: 'published', active: true })));
   expect(uploads).toBe(1);
+  expect(writes).toEqual(changeDeliveryStatus ? [{ version: 3, reason: 'Administrative property edit', deliveryStatus: 'ready_to_move' }] : []);
   expect(screen.getByText('Cover image')).toBeVisible();
 });
 

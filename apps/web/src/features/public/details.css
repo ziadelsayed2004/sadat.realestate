@@ -478,17 +478,6 @@
   min-inline-size: 0;
 }
 
-.public-property-details__related .ui-property-card__media {
-  min-block-size: 12rem;
-}
-
-.public-property-details__related .ui-property-card__media > img {
-  display: block;
-  inline-size: 100%;
-  block-size: 12rem;
-  object-fit: cover;
-}
-
 .public-property-details__related .ui-property-card__media .ux-state-view {
   display: grid;
   inline-size: 100%;
@@ -1354,15 +1343,13 @@
   }
 
   .public-property-details__related-grid {
-    grid-template-columns: 396px;
+    grid-template-columns: minmax(0, 396px);
     justify-content: start;
     gap: 0;
   }
 
   .public-property-details__related .ui-property-card {
     position: relative;
-    width: 396px;
-    height: 408px;
     margin: 0;
     padding: 0;
     border-radius: 12px;
@@ -1370,11 +1357,6 @@
 
   .public-property-details__related .ui-property-card__media {
     position: relative;
-  }
-
-  .public-property-details__related .ui-property-card__media > img {
-    width: 100%;
-    object-fit: cover;
   }
 
   .public-property-details__related .ui-property-card__body {
@@ -1589,18 +1571,6 @@
     inset-inline-start: 1px;
   }
 
-  .public-property-details__related .ui-property-card__media {
-    height: 208px;
-    min-height: 208px;
-  }
-
-  .public-property-details__related .ui-property-card__media > img {
-    height: 208px;
-  }
-
-  .public-property-details__related .ui-property-card__body {
-    height: 200px;
-  }
 
   .public-property-details__related-location {
     display: inline-flex;

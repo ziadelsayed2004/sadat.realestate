@@ -80,7 +80,7 @@ test('saves all administrative editor fields together with one version and rejec
   const { service, rows } = fixture();
   rows.set(id, record({ status: 'published', version: 3 }));
   const context = { requestId: 'unified-admin-edit', traceId: 'a'.repeat(32) };
-  const input = { version: 3, reason: 'Administrative property edit', name: { en: 'Updated apartment' }, description: { en: 'Updated description' }, transactionType: 'rent', area: { value: 145, unit: 'sqm' }, layout: { bedrooms: 3, bathrooms: 2, floor: 4, totalFloors: 9 }, price: { amount: 2000, currency: 'EGP' } };
+  const input = { version: 3, reason: 'Administrative property edit', name: { en: 'Updated apartment' }, description: { en: 'Updated description' }, deliveryStatus: 'ready_to_move', transactionType: 'rent', area: { value: 145, unit: 'sqm' }, layout: { bedrooms: 3, bathrooms: 2, floor: 4, totalFloors: 9 }, price: { amount: 2000, currency: 'EGP' } };
   await assert.rejects(service.adminEdit(other, id, input, context), error => error instanceof PropertyServiceError && error.code === 'PROPERTY_FORBIDDEN');
   await assert.rejects(service.adminEdit(admin, id, { ...input, price: { amount: -1, currency: 'EGP' } }, context));
   assert.equal(rows.get(id)?.version, 3);
@@ -92,6 +92,7 @@ test('saves all administrative editor fields together with one version and rejec
   assert.deepEqual(saved.area, input.area);
   assert.deepEqual(saved.price, input.price);
   assert.equal(saved.description?.en, input.description.en);
+  assert.equal(saved.deliveryStatus, input.deliveryStatus);
   assert.equal(saved.status, 'published');
   assert.ok(saved.availableActions.includes('update'));
   await assert.rejects(service.adminEdit(admin, id, { ...input, name: { en: 'Stale overwrite' } }, context), error => error instanceof PropertyServiceError && error.code === 'PROPERTY_VERSION_CONFLICT');
